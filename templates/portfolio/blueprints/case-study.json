@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "case-study",
+  "provisional": true,
+  "note": "The standard case-study portfolio shape from AUDIT.md section 3. The owner's reference portfolio was not readable, so this is provisional until it is extracted.",
+  "sectionOrder": ["hero", "positioning", "featured", "capabilities", "experience", "more", "contact"],
+  "requiredSections": ["hero", "positioning", "featured", "contact"],
+  "featured": { "min": 2, "max": 3 },
+  "compact": { "max": 6 },
+  "frame": ["problem", "approach", "execution", "outcome", "role"],
+  "requiredFrame": ["problem", "approach", "outcome"],
+  "words": {
+    "roleLine": [2, 12],
+    "valueProp": [10, 40],
+    "positioning": [25, 90],
+    "frameField": [6, 70],
+    "oneLine": [4, 30]
+  },
+  "labels": {
+    "hero": "",
+    "positioning": "About",
+    "featured": "Featured work",
+    "capabilities": "Capabilities",
+    "experience": "Experience",
+    "more": "More work",
+    "contact": "Contact",
+    "problem": "Problem",
+    "approach": "Approach",
+    "execution": "Execution",
+    "outcome": "Outcome",
+    "role": "My role"
+  }
+}

@@ -90,7 +90,7 @@ describe("template rendering", () => {
     }
   });
 
-  test("every template shows placeholders when data is missing", () => {
+  test("every template omits empty sections and names them in placeholders (AUDIT.md F13)", () => {
     const emptyProfile = Profile.parse({ identity: { name: "Empty" } });
     const emptyData: PortfolioData = { profile: emptyProfile, repos: [], maxRepos: 12 };
     for (const name of ["modern", "minimal", "terminal"]) {
@@ -100,6 +100,15 @@ describe("template rendering", () => {
       expect(html).toContain("Empty");
       expect(placeholders.length).toBe(4);
       expect(populated.length).toBe(0);
+      expect(html).not.toMatch(/recorded yet|run: bun run|No GitHub data/);
+      expect(html).not.toContain('class="placeholder"');
+    }
+  });
+
+  test("no template describes the generator (AUDIT.md F13)", () => {
+    for (const name of ["about", "showcase", "modern", "minimal", "terminal"]) {
+      const { html } = getTemplate(name).render(REPO_DATA);
+      expect(html).not.toMatch(/generated (by|from)|ai-job-search|portfolio generator/i);
     }
   });
 

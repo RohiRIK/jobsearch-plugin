@@ -196,8 +196,10 @@ describe("Sam's 5352312 LOWs", () => {
   });
 
   test.each([
+    // "+-20%" is a typed "±" (Pat L2, PR #20 @ d021489): plain or minus 20% never backs it.
     ["at 20% cost", "at +-20% cost", false],
-    ["at -20% cost", "at +-20% cost", true],
+    ["at -20% cost", "at +-20% cost", false],
+    ["at ±20% cost", "at +-20% cost", true],
     ["at 20% cost", "at 20% cost", true],
   ])("LOW-2: evidence %p, claim %p, supported=%p", (evidenceTail, claimTail, supported) => {
     const found = bulletReview(evidenceTail, claimTail);
@@ -206,7 +208,7 @@ describe("Sam's 5352312 LOWs", () => {
   });
 
   test.each([
-    ["+-20%", ["-20%"]],
+    ["+-20%", ["±20%"]],
     ["C++40", ["40"]],
     ["C++-20%", ["20%"]],
   ])("LOW-2: numberTokens(%p) = %p", (text, expected) => {

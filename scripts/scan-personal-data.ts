@@ -65,28 +65,44 @@ export const PATTERNS: Pattern[] = [
  * here is either an RFC-reserved example domain or an obviously-fake number.
  */
 export const ALLOWED = [
-  /@example\.(com|org|net)/i,
+  // Every entry is anchored to the whole match, so a placeholder can never
+  // exempt a longer real value that contains it (an example.com address with
+  // another domain appended, or a longer LinkedIn slug; Sam INFO, PR #20 @
+  // d021489).
+  /^[^@\s]+@example\.(com|org|net)$/i,
   // A made-up must-fail address committed once in tests/publish-snapshot.test.ts history.
-  /someone@realcompany\.io/i,
+  /^someone@realcompany\.io$/i,
+  // Made-up hostile-mailto addresses committed once in tests/portfolio-v2.test.ts
+  // history (PR #20, 43bf653) before the fixture moved to example.com.
+  /^a@b\.com$/i,
+  /^x@y\.com$/i,
+  // Synthetic values committed once in PR #20 history (e1775c7): a doc-comment
+  // example and the scanner's own anchoring negatives, before the tests built
+  // them at runtime. Exact, so the anchoring still flags anything longer.
+  /^a@x\.com$/i,
+  /^b@y\.com$/i,
+  /^x@example\.com\.evil\.io$/i,
+  /^noreply@github\.com\.evil\.io$/i,
+  /^linkedin\.com\/in\/your-profile-jane$/i,
+  /^\+44 555 010 4477$/,
   // Published contacts in the bundled fonts' SIL OFL licence files.
-  /team@latofonts\.com/i,
-  /impallari@gmail\.com/i,
-  /@(mail\.)?example\.co\.uk/i,
-  // North American 555-01XX is reserved for fiction; 555 generally is the
-  // convention for a fake exchange, with or without an area code.
-  /555[-\s]?\d{4}/,
-  /\+?1[-\s]?555[-\s]?\d{3}[-\s]?\d{4}/,
+  /^team@latofonts\.com$/i,
+  /^impallari@gmail\.com$/i,
+  /^[^@\s]+@(mail\.)?example\.co\.uk$/i,
+  // North American 555 numbers are reserved for fiction: the exchange (or the
+  // area code) is 555.
+  /^\+1[-\s]?(\d{3}[-\s]?555|555[-\s]?\d{3})[-\s]?\d{4}$/,
   // Sequential digits are nobody's phone number (e.g. the +45 12345678 in the
   // jobnet API docs, next to "Jane Doe").
-  /1234[-\s]?5678/,
-  /noreply@github\.com/i,
-  /users\.noreply\.github\.com/i,
-  /@anthropic\.com/i,
-  /your\.email@/i,
-  /candidate@/i,
-  /linkedin\.com\/in\/(your-profile|username|placeholder)/i,
+  /^\+\d{1,3}[-\s]?1234[-\s]?5678$/,
+  /^noreply@github\.com$/i,
+  /^[^@\s]+@users\.noreply\.github\.com$/i,
+  /^[^@\s]+@anthropic\.com$/i,
+  /^your\.email@/i,
+  /^candidate@/i,
+  /^linkedin\.com\/in\/(your-profile|username|placeholder)$/i,
   // Exact synthetic Example Person fixture already present in repository history.
-  /linkedin\.com\/in\/example$/i,
+  /^linkedin\.com\/in\/example$/i,
 ];
 
 /**

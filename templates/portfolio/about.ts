@@ -31,7 +31,10 @@ function sectionWithIcon(
   placeholders: string[],
 ): string {
   (hasData ? populated : placeholders).push(name);
-  return `<section class="section"><h2 class="section-heading">${icon(iconName)}<span>${esc(name)}</span></h2>${hasData ? body : `<p class="placeholder">${esc(placeholder)}</p>`}</section>`;
+  // An empty section is omitted, never printed as filler (AUDIT.md §4.5, F13).
+  void placeholder;
+  if (!hasData) return "";
+  return `<section class="section"><h2 class="section-heading">${icon(iconName)}<span>${esc(name)}</span></h2>${body}</section>`;
 }
 
 // ─── Project card ─────────────────────────────────────────────────────────
@@ -408,9 +411,8 @@ ${adjacent.length > 0 ? sectionWithIcon("Adjacent skills (lab)", "lab", true, ad
 ${sectionWithIcon("Experience", "experience", experience.length > 0, expBody, "No experience recorded yet.", populated, placeholders)}
 ${sectionWithIcon("Education", "education", education.length > 0, eduBody, "No education recorded yet.", populated, placeholders)}
 ${sectionWithIcon("Certifications", "certifications", certifications.length > 0, certBody, "No certifications recorded yet.", populated, placeholders)}
-${repos.length > 0 ? sectionWithIcon("Open source", "about", true, repoBody, "No GitHub data staged.", populated, placeholders) : ""}
+${sectionWithIcon("Open source", "about", repos.length > 0, repoBody, "No GitHub data staged.", populated, placeholders)}
 </main>
-<footer>Generated from the candidate profile. Empty sections stay honest; restricted or unreviewed projects are not published.</footer>
 </div>
 </body>
 </html>`;

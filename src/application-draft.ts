@@ -9,7 +9,7 @@ import { buildApplicationPlan, type ApplicationPlan } from "./application-plan.j
 import { recommendCvLayout, type LayoutRecommendation } from "./cv-options.js";
 import { buildEvidenceMatrix, type EvidenceMatrix } from "./evidence-matrix.js";
 import { findPlaceholderMetrics, rubricPromptBlock, NO_INVENTED_METRICS } from "./section-rubrics.js";
-import { promptJson } from "./prompt-json.js";
+import { promptJson, promptText } from "./prompt-json.js";
 import { RAW_PARAPHRASE_THRESHOLD, findAdjectiveStacks, trigramOverlap, trigrams } from "./prose-checks.js";
 import { GENERIC_SKILL_TERMS, SKILL_TERMS, containsSkillTerm, matchProfileSkill, normalizeSkillText } from "./skill-vocabulary.js";
 
@@ -176,6 +176,26 @@ function addEvidence(items: EvidenceItem[], item: EvidenceItem): void {
   if (item.text && !items.some((existing) => existing.id === item.id)) items.push(item);
 }
 
+/** The evidence id for a profile project slug. */
+export function projectEvidenceId(slug: string): string {
+  return `profile:project:${slug.replace(/[^a-z0-9_-]/g, "-")}`;
+}
+
+/** One project's evidence line: what it is, its stated outcome, stack, link and owning employer. */
+export function projectEvidence(profile: Profile, p: NonNullable<Profile["projects"]>[number]): EvidenceItem {
+  const owner = p.engagementId ? (profile.experience ?? []).findIndex((role) => role.id === p.engagementId) : -1;
+  const employer = owner >= 0 ? `Employer: ${profile.experience![owner].company}` : p.kind === "work" ? "Employer: not confirmed" : "";
+  return {
+    id: projectEvidenceId(p.slug),
+    source: "profile",
+    kind: "project",
+    text: clean([p.name, p.summary, p.impact, p.stack.length ? `Stack: ${p.stack.join(", ")}` : "", p.link, employer]
+      .filter(Boolean)
+      .join(" | ")),
+    engagement: owner >= 0 ? owner : null,
+  };
+}
+
 export function buildEvidenceLedger(
   profile: Profile,
   posting: string,
@@ -245,20 +265,7 @@ export function buildEvidenceLedger(
   // with company boilerplate, while `role` is the authoritative title signal.
   const projectRoutingContext = [role, posting].filter(Boolean).join("\n");
   const projects = (profile.projects ?? []).filter((project) => project.disclosure !== "restricted" && project.disclosure !== "unreviewed");
-  for (const match of selectProjects(projects, projectRoutingContext).selected) {
-    const p = match.project;
-    const owner = p.engagementId ? (profile.experience ?? []).findIndex((role) => role.id === p.engagementId) : -1;
-    const employer = owner >= 0 ? `Employer: ${profile.experience![owner].company}` : p.kind === "work" ? "Employer: not confirmed" : "";
-    addEvidence(evidence, {
-      id: `profile:project:${p.slug.replace(/[^a-z0-9_-]/g, "-")}`,
-      source: "profile",
-      kind: "project",
-      text: clean([p.name, p.summary, p.impact, p.stack.length ? `Stack: ${p.stack.join(", ")}` : "", p.link, employer]
-        .filter(Boolean)
-        .join(" | ")),
-      engagement: owner >= 0 ? owner : null,
-    });
-  }
+  for (const match of selectProjects(projects, projectRoutingContext).selected) addEvidence(evidence, projectEvidence(profile, match.project));
 
   for (const [certificationIndex, certification] of (profile.certifications ?? []).entries()) {
     addEvidence(evidence, {
@@ -384,7 +391,7 @@ Draft both documents as one JSON object matching the response contract. Treat th
 2. Write from the evidence matrix (evidenceMatrix in the application context), not from the whole profile. Each row is one posting requirement in rank order (rank 1 matters most) with the profile lines that prove it, strongest first: direct-work, then work-project, personal-project, credential, skill-label-only. Cite a row's evidence IDs for every claim about that requirement. A row with status "gap" has no evidence: never claim it anywhere. A row with status "label-only" is backed only by a saved skill label: do not put it in skills, bullets, the headline or the summary.
 3. Write each CV section to its rubric in <section_rubrics>. The summary is a value proposition for this role, not a technology list. Skills are grouped under the posting's capability areas, ordered by requirement rank, and every item cites the experience, achievement or project evidence that proves it; a skill label never cites only itself. Each experience bullet states the problem or context, the action, and the result or scope, and proves one requirement.
 4. ${NO_INVENTED_METRICS} Numbers that are in the evidence stay exact: state a scale figure once (or twice at most, framed differently), then refer back with varied wording such as 'at that scale', 'the same tenant', or 'enterprise-wide'.
-5. Write a 220-300 word cover letter in ${language}, using 3-5 paragraphs. Open with the strongest concrete match, not an application announcement. Make the motivation specific to the supplied posting without inventing company facts. Set recipient to a named person only when the posting names one; otherwise use "Hiring Team". Never put the company or role in the recipient.
+5. Write a 220-300 word cover letter in ${promptText(language)}, using 3-5 paragraphs. Open with the strongest concrete match, not an application announcement. Make the motivation specific to the supplied posting without inventing company facts. Set recipient to a named person only when the posting names one; otherwise use "Hiring Team". Never put the company or role in the recipient.
 6. Include only portfolio projects present in the evidence bundle as profile:project:<slug>. They were already filtered for relevance to this posting; leave the section empty rather than adding one that does not strengthen the application. A project whose evidence says "Employer: not confirmed" belongs under Projects only: never cite it in a role's bullets and never say in either document that it was done at an employer.
 7. Use the recommended layout from the application context when the user wants an agent-selected template; the ranking is advisory and the human may override it with a reason.
 8. Remove filler, cliches, unsupported adjectives, subjective skill levels, em dashes, and duplicated CV prose.
@@ -571,13 +578,19 @@ function scanFigures(text: string, onIdentifier: (id: string, magnitude: string)
       // so "+40%" is not backed by "-40%". Neither follows a letter or digit
       // ("COVID-19", "40-50%") or the "++" of a name ("C++40"). A typed
       // plus-minus keeps its minus ("+-20%" is not backed by "20%"; Sam,
-      // PR #19 @ 5352312).
+      // PR #19 @ 5352312). A typed "±" is a sign of its own: "±20%" is backed
+      // only by "±20%", never by "20%" or "-20%" (Sam INFO-1, PR #19 @ 53a7443).
+      // A typed plus-minus ("+-20%", "+/-20%") is that same "±" (Pat L2, PR #20
+      // @ d021489), so plain "20%" still does not back it. "∓" is a sign of its
+      // own and is backed only by "∓".
       const signAt = leadingPoint ? index - 2 : index - 1;
       const signChar = signAt >= 0 ? text[signAt]! : "";
       const beforeSign = signAt > 0 ? text[signAt - 1]! : "";
       const twoBefore = signAt > 1 ? text[signAt - 2]! : "";
+      const threeBefore = signAt > 2 ? text[signAt - 3]! : "";
       const signGlued = ALNUM.test(beforeSign) || (beforeSign === "+" && (twoBefore === "+" || ALNUM.test(twoBefore)));
-      const sign = signGlued ? "" : SIGN.test(signChar) ? "-" : signChar === "+" ? "+" : "";
+      const typedPlusMinus = SIGN.test(signChar) && !signGlued && (beforeSign === "+" || (beforeSign === "/" && twoBefore === "+" && threeBefore !== "+" && !ALNUM.test(threeBefore)));
+      const sign = signGlued ? "" : typedPlusMinus ? "\u00B1" : SIGN.test(signChar) ? "-" : signChar === "+" || signChar === "\u00B1" || signChar === "\u2213" ? signChar : "";
       const run = normalizeRun(figure);
       onRun(`${sign}${leadingPoint ? "." : ""}${run}`);
       index += figure.length;
@@ -651,7 +664,7 @@ function namesIdentifier(evidence: readonly PreparedEvidence[], id: string): boo
 
 /** The figures in a run, keeping a sign and a bare leading point ("-40%", "+40%", ".5x", "-.5%") on the first. */
 function figureParts(run: string): string[] {
-  const lead = /^[-+]?\.?/.exec(run)![0];
+  const lead = /^[-+\u00B1\u2213]?\.?/.exec(run)![0];
   const parts = [...run.slice(lead.length).matchAll(FIGURE_PART)].map((match) => match[0]);
   if (lead && parts.length > 0) parts[0] = `${lead}${parts[0]}`;
   return parts;
@@ -686,6 +699,11 @@ export function numberTokens(text: string, evidence = ""): string[] {
   return claimFigures(text, evidence ? [prepareEvidence(evidence)] : []).flatMap((group) => group.parts);
 }
 
+/** The figures in `claim` that none of `evidenceTexts` backs, read with the CV review's number scanner. */
+export function unsupportedFigures(claim: string, evidenceTexts: readonly string[]): string[] {
+  return unbackedFigures(claim, evidenceTexts.map(prepareEvidence));
+}
+
 /** The figures in `claim` that no cited evidence line backs. */
 function unbackedFigures(claim: string, evidence: readonly PreparedEvidence[]): string[] {
   const backed = (token: string) => evidence.some((item) => item.figures.has(figureKey(token)));
@@ -694,7 +712,7 @@ function unbackedFigures(claim: string, evidence: readonly PreparedEvidence[]): 
 
 /** Compare figures by value as written: k/K and x/X fold, a bare leading point means 0. */
 function figureKey(token: string): string {
-  return token.replace(/^([-+]?)\./, "$10.").replace(/K/g, "k").replace(/X/g, "x");
+  return token.replace(/^([-+\u00B1\u2213]?)\./, "$10.").replace(/K/g, "k").replace(/X/g, "x");
 }
 
 /**
@@ -716,7 +734,7 @@ function evidenceFigures(evidence: string): Set<string> {
       const key = figureKey(run);
       // A signed figure backs its value ("-40%" backs "cut by 40%"); an
       // unsigned one also backs "+40%"; "-40%" never backs "+40%".
-      for (const value of /^[-+]/.test(key) ? [key, key.slice(1)] : [key, `+${key}`]) {
+      for (const value of /^[-+\u00B1\u2213]/.test(key) ? [key, key.slice(1)] : [key, `+${key}`]) {
         keys.add(value);
         keys.add(value.replace(/\+$/, ""));
       }
@@ -887,7 +905,8 @@ function aboutEmployerOnly(sentence: string): boolean {
     && !CANDIDATE_REFERENCE.test(sentence));
 }
 
-function containsTerm(text: string, term: string): boolean {
+/** Whole-term, case-insensitive containment (no match inside another word). */
+export function containsTerm(text: string, term: string): boolean {
   const escaped = term.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return escaped.length > 1 && new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(text);
 }

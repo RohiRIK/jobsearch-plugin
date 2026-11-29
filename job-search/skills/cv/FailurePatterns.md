@@ -24,9 +24,9 @@ passages from real failing resumes will replace them once they are available.
 | F10 | projects | A project blurb is a feature list with no problem, approach or outcome. | Delivery Pipeline: YAML config, plugin system, dashboards, notifications, CLI. | Problem, then what was built, then the outcome or scope the evidence states. |
 | F11 | document | Robotic phrases and clichés (results-driven, proven track record, passionate, leverage). | Results-driven engineer with a proven track record of leveraging cutting-edge tools. | Cut the phrase; state the specific work and its scope. |
 | F12 | document | Keyword stuffing and synonym-chasing: filler sentences that exist to repeat posting terms. | Delivers secure cloud solutions for secure cloud environments with cloud security best practices. | Use the posting's exact term once where the evidence supports it; leave real gaps visible. |
-| F13 | portfolio | The portfolio is a profile dump with no role targeting, narrative or project frame. | Skills (all) followed by raw responsibilities and an unfiltered repository list. | Portfolio v2 (PR 5): featured case studies framed as problem, approach and outcome. |
+| F13 | portfolio | The portfolio is a profile dump with no role targeting, narrative or project frame. | Skills (all) followed by raw responsibilities and an unfiltered repository list. | Target one application: 2-3 featured case studies framed as problem, approach and outcome, in blueprint order, from approved projects only. |
 
-F13 belongs to the portfolio critic (PR 5); the CV critic checks F1-F12.
+The CV critic checks F1-F12. The portfolio critic (`jobsearch run portfolio review`) checks F9-F13: F13 plus the project and document patterns that apply to portfolio copy.
 
 ## Deterministic checks that back these patterns
 

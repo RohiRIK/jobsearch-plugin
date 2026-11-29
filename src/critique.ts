@@ -252,6 +252,15 @@ export function critiqueDraft(draft: ApplicationDraft, brief: ApplicationBrief, 
       const missing = criteria.filter((criterion) => scored?.scores[criterion.id] === undefined).map((criterion) => criterion.id);
       if (missing.length > 0) problems.push(`${section}: no score for ${missing.join(", ")}`);
     }
+    // A score for a criterion nobody asked for means the critic answered another
+    // contract: fail closed rather than silently ignore it.
+    for (const entry of parsed.data.sections) {
+      const asked = request.sections.find((item) => item.section === entry.section);
+      if (!asked) continue;
+      const ids = new Set(asked.criteria.map((criterion) => criterion.id));
+      const stray = Object.keys(entry.scores).filter((id) => !ids.has(id));
+      if (stray.length > 0) problems.push(`${entry.section}: unknown criterion ${stray.join(", ")}`);
+    }
   }
   if (problems.length > 0) {
     findings.push({ severity: "error", code: "CRITIQUE_INVALID", message: `The critic's answer is malformed or incomplete; run the critic again. ${problems.slice(0, 5).join("; ")}` });

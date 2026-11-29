@@ -13,7 +13,7 @@ import type { CritiqueSection } from "./critique-sections.js";
 
 export interface FailurePattern {
   id: string;
-  /** Where it shows up. "portfolio" patterns are for the portfolio critic (PR 5). */
+  /** Where it shows up. "portfolio" patterns are for the portfolio critic only. */
   section: CritiqueSection | "portfolio";
   signature: string;
   /** Synthetic negative example: this must not appear in a passing draft. */
@@ -112,9 +112,16 @@ export const FAILURE_PATTERNS: readonly FailurePattern[] = [
     section: "portfolio",
     signature: "The portfolio is a profile dump with no role targeting, narrative or project frame.",
     example: "Skills (all) followed by raw responsibilities and an unfiltered repository list.",
-    fix: "Portfolio v2 (PR 5): featured case studies framed as problem, approach and outcome.",
+    fix: "Target one application: 2-3 featured case studies framed as problem, approach and outcome, in blueprint order, from approved projects only.",
   },
 ];
+
+/** Patterns the portfolio critic checks: F13 plus the project and document patterns that apply to portfolio copy. */
+export const PORTFOLIO_PATTERN_IDS: readonly string[] = ["F9", "F10", "F11", "F12", "F13"];
+
+export function portfolioFailurePatterns(): FailurePattern[] {
+  return FAILURE_PATTERNS.filter((pattern) => PORTFOLIO_PATTERN_IDS.includes(pattern.id));
+}
 
 /** The patterns a CV critic checks (portfolio ones excluded). */
 export function cvFailurePatterns(): FailurePattern[] {

@@ -16,20 +16,31 @@ const HELP = `Portfolio Page Generator — profile.json → self-contained stati
 Usage:
   portfolio.ts [--template <name>] [--format html|pdf] [--out <path>] [--profile <path>] [--max-repos N]
   portfolio.ts --list-templates
+  portfolio.ts prepare | review | render ...   (targeted portfolio v2)
 
 Templates:
 ${listTemplates().map((t) => `  ${t.name.padEnd(12)} ${t.description}`).join("\n")}
 
 Sections: identity + links, approved client-work projects, approved personal
 projects, skills by category, experience, education, and GitHub repositories.
-The default showcase template is the project warehouse. Sections with no data
-render an honest placeholder instead of invented content.
+The default showcase template is the project warehouse. A section with no data
+is omitted (listed under sections.placeholders), never printed as filler.
+
+For one portfolio targeted at a posting (blueprint order, featured case studies,
+review and critique), use: portfolio prepare | review | render (--help there).
 
 PDF needs Chromium/Chrome and Poppler. It verifies required content and preserves
 the last good PDF on failure; every final page still needs visual inspection.
 Output: JSON { file, format, template, sections: { populated, placeholders }, pdf? }. Exit 0/1.`;
 
 export async function main(): Promise<number> {
+  // Portfolio v2 (AUDIT.md §4.5): `portfolio prepare | review | render`.
+  // Without one of these commands this stays the legacy profile-to-HTML generator.
+  const first = Bun.argv[2];
+  if (first === "prepare" || first === "review" || first === "render") {
+    const { portfolioV2 } = await import("./portfolio-v2.js");
+    return portfolioV2(Bun.argv.slice(2));
+  }
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -105,7 +116,7 @@ export async function main(): Promise<number> {
     if (format === "pdf") pdf = exportPortfolioPdf(html, outPath, portfolioRequiredText(profile));
     else writeFileSync(outPath, html);
   } catch (error) {
-    process.stderr.write(JSON.stringify({ error: error instanceof Error ? error.message : String(error), code: "PDF_EXPORT_FAILED" }) + "\n");
+    process.stderr.write(JSON.stringify({ error: error instanceof Error ? error.message : String(error), code: format === "pdf" ? "PDF_EXPORT_FAILED" : "WRITE_FAILED" }) + "\n");
     return 1;
   }
 

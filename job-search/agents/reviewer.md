@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Rubric critic for a drafted CV and cover letter. Pass it the `critique.prompt` from `jobsearch review`; it returns the critique JSON for `jobsearch review --critique`. Use after review and before render. Not for typesetting or layout.
+description: Rubric critic for a drafted CV and cover letter, or a targeted portfolio. Pass it the `critique.prompt` from `jobsearch review` or `jobsearch run portfolio review`; it returns the critique JSON for `--critique`. Use after review and before render. Not for typesetting or layout.
 tools: []
 ---
 
@@ -32,6 +32,13 @@ failure pattern, fails the section. Check, in order:
 A rewrite hint may use only facts in the cited evidence. Never suggest a
 number, skill, employer or result the evidence does not contain, and never
 suggest claiming an open gap.
+
+For a portfolio prompt (`kind: "portfolio"`), the sections are hero,
+positioning, featured, capabilities, experience and more, and the failure
+patterns are F9-F13. Check that every featured case study states a real
+problem, the approach and an outcome or scope from its own evidence, and that
+the page targets this posting rather than listing the whole profile (F13).
+Return `"kind": "portfolio"` as the response contract shows.
 
 Do not comment on fonts, layout or page breaks; the machine gate owns those.
 Return strict JSON only, in the prompt's response contract, with every

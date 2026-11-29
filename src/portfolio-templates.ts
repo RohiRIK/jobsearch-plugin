@@ -34,9 +34,18 @@ export function esc(s: string): string {
     .replace(/"/g, "&quot;")
 }
 
+/**
+ * One plain address: no query, fragment, path, percent-escape or whitespace, so
+ * a mailto: cannot carry headers ("?bcc=", "%0d%0aBcc:") or a second address
+ * (two addresses joined by a comma).
+ */
+export const STRICT_EMAIL = /^[^\s@?&#/\\%,;<>"]+@[^\s@?&#/\\%,;<>"]+\.[^\s@?&#/\\%,;<>"]+$/;
+
 /** Preserve valid literal destinations, but never put executable/local schemes in HTML. */
 export function safePortfolioHref(value: string): string {
   if (!/^(https?:\/\/|mailto:)/i.test(value) || /[\u0000-\u0020]/.test(value)) return "";
+  // A mailto: must be exactly one strict address (Sam LOW-2, PR #20 @ d021489).
+  if (/^mailto:/i.test(value) && !STRICT_EMAIL.test(value.slice("mailto:".length))) return "";
   try {
     const parsed = new URL(value);
     return ["https:", "http:", "mailto:"].includes(parsed.protocol) ? value : "";
@@ -60,8 +69,12 @@ export function sectionWrapper(
   populated: string[],
   placeholders: string[]
 ): string {
+  // An empty section is omitted, never printed as filler or a "run: ..." hint
+  // (AUDIT.md §4.5, F13). Its name still goes to `placeholders`, which callers
+  // read as "sections left out for lack of data".
+  void placeholder;
   (hasData ? populated : placeholders).push(name);
-  return `<section><h2>${esc(name)}</h2>${hasData ? body : `<p class="placeholder">${esc(placeholder)}</p>`}</section>`;
+  return hasData ? `<section><h2>${esc(name)}</h2>${body}</section>` : "";
 }
 
 // ── Template registry ────────────────────────────────

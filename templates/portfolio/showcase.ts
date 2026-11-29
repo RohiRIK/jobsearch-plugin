@@ -113,7 +113,6 @@ ${sectionWrapper("Experience", experience.length > 0, experienceBody, "No experi
 ${sectionWrapper("Education", (profile.education ?? []).length > 0, educationBody, "No education recorded yet", populated, placeholders)}
 ${sectionWrapper("Certifications", (profile.certifications ?? []).length > 0, certificationBody, "No certifications recorded yet", populated, placeholders)}
 ${sectionWrapper("Open source", repos.length > 0, repoBody, "No GitHub data staged", populated, placeholders)}
-<footer>Generated from the approved candidate profile. Unreviewed and restricted projects never appear here.</footer>
 </main></body></html>`;
 
     return { html, populated, placeholders };

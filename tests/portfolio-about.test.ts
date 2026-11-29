@@ -192,7 +192,7 @@ describe("portfolio about template", () => {
     expect(html).toContain("Home lab");
   });
 
-  test("shows honest placeholders when data is missing", () => {
+  test("omits empty sections instead of printing placeholders (AUDIT.md F13)", () => {
     const empty = Profile.parse({ identity: { name: "Empty" } });
     const { html, populated, placeholders } = getTemplate("about").render({
       profile: empty,
@@ -202,8 +202,9 @@ describe("portfolio about template", () => {
     expect(html).toContain("Empty");
     expect(populated.length).toBe(0);
     expect(placeholders.length).toBeGreaterThan(0);
-    expect(html).toContain("No identity details recorded yet.");
-    expect(html).toContain("placeholder");
+    expect(html).not.toContain("recorded yet");
+    expect(html).not.toContain('class="placeholder"');
+    expect(html).not.toMatch(/generated (by|from)/i);
   });
 
   test("print CSS uses ordinary block flow with no sticky/flex/grid wrappers", () => {

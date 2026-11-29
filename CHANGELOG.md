@@ -16,7 +16,42 @@
 - **New review checks.** `RAW_PARAPHRASE`: a bullet whose word trigrams are 70% or more in its cited responsibility line or the posting, or a summary copying the posting. `FIRST_BULLET_OFF_THESIS`: the first bullet of the first role neither cites nor names `mustProve[0]` although that role has a matrix line for it. Both are errors for contract v2 and warnings for v1. `ADJECTIVE_STACK` (warning): three or more adjectives before a noun. `CONTRACT_DOWNGRADE` (error): a v1 draft against a v2 brief, so neither a writer nor a critic hint can opt out of the v2 rules. Number support keeps a glued `+` (`+40%` is not backed by `-40%` evidence) and the sign before a bare point (`-.5%`), and a typed `+-20%` keeps its minus. `RAW_PARAPHRASE` indexes the duty lines once, and a bullet that copies a duty it cites is flagged even when it also cites an achievement containing that duty.
 - **Number check, carried from #18 (still fail closed).** Each evidence line is read once per review (identifier sets and non-ASCII digit folding), so 200 KB evidence shapes that took 2-7 s now take well under a second. Space- and apostrophe-grouped thousands (`1 200 000`, `1'000`) are one figure; `90 %` keeps its %; digit-led names in evidence (`2FA`, `5G`, `3D`, `2024Q3`) no longer back figures; `90%` no longer backs `90 teams`; a signed claim (`-40%`) needs a signed figure; `x86`/`x64` leave the identifier allowlist (they can be multipliers) and `E2E`, `O365`, `B2B`, `B2C`, `AES256`, `K3s`, `P1`/`P2`, `L1`-`L3`, `Tier1`-`Tier3` join it.
 - **Disclosure phrasing, carried from #18.** "Your team gets a Kubernetes expert." is a claim; so is a disclosure clause that goes on to "I run"/"I manage", a back-reference with a claim word ("experience with it", "proficient in it"), and a back-reference reached through a chain of "it" sentences.
-- **Evals.** New plugin eval cases `cv-summary-not-generic` and `skills-grouped-by-jd` (model-run, `llm` graders built on the failure patterns); deterministic golden negatives in `tests/self-critique.test.ts`.
+- **Portfolio v2: one targeted portfolio per application (AUDIT.md §4.5, F13, F14).**
+  - **Commands.** `jobsearch run portfolio prepare | review | render`; `portfolio` in `TOOL_MAP` accepts the new flags.
+  - **Prepare** returns a brief:
+    - the evidence ledger, including every publishable project;
+    - the bundled `case-study` blueprint (`templates/portfolio/blueprints/case-study.json`, provisional until the owner's reference portfolio is extracted): hero → positioning → 2-3 featured case studies → capabilities → experience → more work → contact, with a problem / approach / execution / outcome / role frame;
+    - the projects to feature: work that fits the posting first, then personal;
+    - the restricted and unreviewed projects it excluded;
+    - the writer prompt.
+  - **Review** (`src/portfolio-draft.ts`) applies the claim, number (profile evidence only), banned-phrase and placeholder-metric checks to every field. New errors:
+    - frame and order: `FRAME_INCOMPLETE`, `FRAME_NOT_GROUNDED`, `NARRATIVE_ORDER`, `SECTION_MISSING`;
+    - projects: `UNAPPROVED_SOURCE`, `UNKNOWN_PROJECT`, `DUPLICATE_PROJECT`, `FEATURED_COUNT` (a warning when the profile has fewer publishable projects);
+    - copy: `PLACEHOLDER_TEXT`, `TOOL_BRANDING`, `GAP_AS_CLAIM`, `SKILL_SELF_CITED`;
+    - references: `UNKNOWN_EXPERIENCE`, `EXPERIENCE_NOT_GROUNDED`, `UNKNOWN_CONTACT`.
+  - **Critique.** The portfolio side of the rubric critic (`src/portfolio-critique.ts`) uses the CV loop's contract:
+    - patterns F9-F13;
+    - a `draftDigest` bound to the draft and brief, which is an integrity/freshness binding only;
+    - fail-closed `CRITIQUE_INVALID`, also for a pattern id outside F9-F13;
+    - `regenerate` for the failing sections only, and `report` after 2 rounds.
+  - **Render** writes one self-contained `<Name>_<Company>_<Role>_Portfolio.html` (or a verified `.pdf` through the existing Chromium/Poppler export) in the application folder.
+    - Skins (`about`, `showcase`, `modern`, `minimal`, `terminal`) are CSS only, and the blueprint sets the order.
+    - Empty sections are omitted.
+    - Every value is escaped, links are limited to http, https and mailto, and the page has a no-script Content-Security-Policy.
+    - Render refuses to overwrite without `--force` or to replace an input. With `--critique` it writes only on `ship`; without it the critic is advisory, as for the CV.
+    - Render refuses a symlink at `--out`, dangling or not, even with `--force`. The page is built in a private directory beside the output and then moved into place in one step: a rename with `--force`, otherwise a link that fails if anything appeared meanwhile. A failed HTML write is `WRITE_FAILED`, not `PDF_EXPORT_FAILED`; the legacy command reports it the same way.
+    - A `mailto:` link, in v2 or the legacy templates, must be exactly one plain address. A query, a percent-escape (such as `%0d%0a`), a second address or a bare `mailto:` drops the link.
+    - An unknown skin name, including `__proto__`, falls back to the default skin.
+    - The PDF check requires every printed claim, not only the headings. Right-to-left pages keep the headings-only check, and capability groups print in one column.
+    - A project that conflicts with the posting's domain no longer makes `FEATURED_COUNT` an error.
+  - **Never used:** staged GitHub repositories.
+- **Legacy portfolio: no placeholders or generator branding.** `jobsearch portfolio` without a command omits empty sections; their names are still listed under `sections.placeholders`. It no longer prints "No skills recorded yet: run: bun run profile" or a "Generated by ai-job-search portfolio generator" footer.
+- **Number check: `±` is its own sign.** `±20%` is backed only by `±20%`, never by `20%` or `-20%` (Sam, PR #19 INFO-1). A typed `+-20%` or `+/-20%` is the same `±20%`, so plain or minus `20%` still does not back it. `∓20%` is backed only by `∓20%`.
+- **Critics fail closed on a criterion nobody asked for.** A score for an unknown criterion id is `CRITIQUE_INVALID`, in both the CV critic and the portfolio critic.
+- **The language name is escaped in writer prompts**, for the CV and the portfolio: one line with `<` escaped.
+- **The legacy `about` template** lists an omitted "Open source" section under `sections.placeholders`.
+- **The personal-data scanner's allow-list entries match the whole value**, so a placeholder can no longer exempt a longer real address or URL. The 555 exemption now covers only North American (+1) numbers.
+- **Evals.** New plugin eval case `portfolio-frame-complete` (`llm` grader on the featured case study's frame, F13; it may not render). Also new: plugin eval cases `cv-summary-not-generic` and `skills-grouped-by-jd` (model-run, `llm` graders built on the failure patterns); deterministic golden negatives in `tests/self-critique.test.ts`.
 
 ## 2.6.0 - 2026-11-15
 

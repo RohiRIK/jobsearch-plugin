@@ -218,3 +218,4 @@ a tracker entry or submit.
 | `<assistant>/07-interview-prep.md` | Interview prep after an application |
 | `EvidenceGroundedPilot.md` | Source ledger, pilot selection, visual QA |
 | `DocumentPreservation.md` | Revisions, approved typography, no silent content cuts, link policy, portfolio PDF |
+| `Portfolio.md` | A portfolio targeted at one posting: `jobsearch run portfolio` prepare, review, render, HTML or PDF |

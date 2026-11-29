@@ -86,8 +86,10 @@ bun run profile:cv
 
 Confirm it landed before moving on — `jobsearch run dashboard` should stop reporting
 `NO_PROFILE`. After the user approves projects with `jobsearch run projects approve
-<slug>`, generate the project warehouse with `bun run portfolio`. The agent runs
-both; the user only decides which projects may be published.
+<slug>`, generate the project warehouse with `jobsearch portfolio`. A portfolio
+for one application is `jobsearch run portfolio prepare|review|render` (see
+`cv/Portfolio.md`). The agent runs both; the user only decides which projects
+may be published.
 
 ## 3. Guards
 
