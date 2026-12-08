@@ -69,7 +69,7 @@
     "zod": "^3.25.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@napi-rs/canvas": "^1.0.7",
     "pi": "^2.0.5",
     "typst": "^0.10.0-8"
