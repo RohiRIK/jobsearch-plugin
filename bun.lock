@@ -7,7 +7,7 @@
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.29.0",
         "@napi-rs/canvas": "^1.0.7",
-        "pi": "^2.0.5",
+        "pi": "^2.0.6",
         "typst": "^0.10.0-8",
       },
       "devDependencies": {
@@ -244,7 +244,7 @@
 
     "path-to-regexp": ["path-to-regexp@8.4.2", "", {}, "sha512-qRcuIdP69NPm4qbACK+aDogI5CBDMi1jKe0ry5rSQJz8JVLsC7jV8XpiJjGRLLol3N+R5ihGYcrPLTno6pAdBA=="],
 
-    "pi": ["pi@2.0.5", "", { "dependencies": { "pi-decimals": "^2.0.0" }, "bin": { "pi": "bin/pi" } }, "sha512-X06gf4Jgq60P9IxB/g5jX6DPMf07cKstkzENMos19XbZdiOg1vUcCwkONChuCjmGjuzEUUFK0ZLzRNIFvkGs6w=="],
+    "pi": ["pi@2.0.6", "", { "dependencies": { "pi-decimals": "^2.0.0" }, "bin": { "pi": "bin/pi" } }, "sha512-B4FImrrpnH9bGJtjiqV75/oTgu+D4WMjXpSO4bA21/WEjeAMtQ01UURfe3C7HYfahkjyUdaILmPF1KY6k9z9pA=="],
 
     "pi-decimals": ["pi-decimals@2.0.4", "", {}, "sha512-30tvrHizmUuNgdi94b1p5vhyzuYBmd98odjTGR/VqksneWv3JW7clTIFISO/zFcohM3xPIHunMajfRpsrM/VUg=="],
 

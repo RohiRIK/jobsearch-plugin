@@ -71,7 +71,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@napi-rs/canvas": "^1.0.7",
-    "pi": "^2.0.5",
+    "pi": "^2.0.6",
     "typst": "^0.10.0-8"
   }
 }
