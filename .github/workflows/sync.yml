@@ -20,6 +20,10 @@ concurrency:
   cancel-in-progress: false
 
 # The token below is SYNC_TOKEN, so the workflow token needs no more than read.
+# If SYNC_TOKEN is a fine-grained personal access token, it needs repository
+# permissions Contents: Read and write (push the sync branch) and Pull requests:
+# Read and write (open or update the pull request) on this repository, and on the
+# private source repository Contents: Read-only (check it out).
 permissions:
   contents: read
 
