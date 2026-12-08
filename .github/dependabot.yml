@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: bun
+    directories:
+      - "/"
+      - "/job-search"
+      - "/.agents/skills/alljobs-search/cli"
+      - "/.agents/skills/arbeitnow-search/cli"
+      - "/.agents/skills/drushim-search/cli"
+      - "/.agents/skills/jobbank-search/cli"
+      - "/.agents/skills/jobdanmark-search/cli"
+      - "/.agents/skills/jobindex-search/cli"
+      - "/.agents/skills/jobmaster-search/cli"
+      - "/.agents/skills/jobnet-search/cli"
+      - "/.agents/skills/remoteok-search/cli"
+      - "/.agents/skills/remotive-search/cli"
+      - "/.agents/skills/salary-search/cli"
+      - "/.agents/skills/wwr-search/cli"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
