@@ -38,6 +38,10 @@ jobs:
           ref: main
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN }}
+          # Nothing after this step runs git over the network with these
+          # credentials: sync-public.sh only reads and commits locally, and
+          # create-pull-request pushes with its own `token:` input.
+          persist-credentials: false
 
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -45,6 +49,9 @@ jobs:
           repository: RohiRIK/ai-enhanced-job-search
           path: source
           token: ${{ secrets.SYNC_TOKEN }}
+          # The private source is only read (snapshot + local git log), never
+          # fetched or pushed again, so its credentials are not kept either.
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:

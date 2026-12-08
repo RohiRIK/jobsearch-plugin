@@ -14,17 +14,29 @@ permissions:
 
 jobs:
   release:
-    if: github.event.workflow_run.conclusion == 'success'
+    # `branches: [main]` above also matches a fork pull request whose head branch
+    # is named main, and this job has contents: write. Only a push to main in this
+    # repository may publish, so require the triggering event and the head repo.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      # Runs only after the job guard above, so head_sha is a commit of this repo.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
 
-      - name: Read version
+      - name: Read and validate version
         id: v
         run: |
           version=$(jq -r .version job-search/plugin.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::job-search/plugin.json version is not a plain x.y.z version"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=job-search--v$version" >> "$GITHUB_OUTPUT"
 
@@ -32,16 +44,19 @@ jobs:
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
         run: |
-          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then
+          if gh release view "$TAG" >/dev/null 2>&1; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "${{ steps.v.outputs.tag }} already released"
+            echo "$TAG already released"
           fi
 
       - name: Release notes from CHANGELOG
         if: steps.exists.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
-          awk -v v="${{ steps.v.outputs.version }}" 'index($0, "## " v " ") == 1 {f = 1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
+          awk -v v="$VERSION" 'index($0, "## " v " ") == 1 {f = 1; next} f && /^## / {exit} f' CHANGELOG.md > notes.md
           test -s notes.md || echo "See CHANGELOG.md" > notes.md
           cat notes.md
 
@@ -49,8 +64,11 @@ jobs:
         if: steps.exists.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+          VERSION: ${{ steps.v.outputs.version }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          gh release create "${{ steps.v.outputs.tag }}" \
-            --target "${{ github.event.workflow_run.head_sha }}" \
-            --title "jobsearch ${{ steps.v.outputs.version }}" \
+          gh release create "$TAG" \
+            --target "$TARGET_SHA" \
+            --title "jobsearch $VERSION" \
             --notes-file notes.md
