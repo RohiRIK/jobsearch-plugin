@@ -1,8 +1,15 @@
 name: Sync
 
 # Regenerates this repository from the private source with the source's
-# scripts/publish/sync-public.sh, then pushes. The push uses SYNC_TOKEN so it
-# triggers CI, and CI success triggers Release when the version is new.
+# scripts/publish/sync-public.sh, then opens or updates ONE pull request from
+# the fixed branch sync/job-search-source into main. It never pushes to main,
+# so a branch rule that requires a PR and passing checks can sit on main. The
+# branch is rebuilt from main on every run, so hourly runs update the open PR
+# instead of piling up commits. The PR is created with SYNC_TOKEN, not
+# GITHUB_TOKEN: pull requests (and branch pushes) made with GITHUB_TOKEN do not
+# trigger CI, and the repository setting that lets Actions create PRs is off.
+# CI and Personal data run on the PR; when it is merged, CI success on main
+# triggers Release if the version is new.
 on:
   schedule:
     - cron: "23 * * * *"
@@ -12,6 +19,11 @@ concurrency:
   group: sync
   cancel-in-progress: false
 
+# The token below is SYNC_TOKEN, so the workflow token needs no more than read.
+# If SYNC_TOKEN is a fine-grained personal access token, it needs repository
+# permissions Contents: Read and write (push the sync branch) and Pull requests:
+# Read and write (open or update the pull request) on this repository, and on the
+# private source repository Contents: Read-only (check it out).
 permissions:
   contents: read
 
@@ -94,9 +106,29 @@ jobs:
           google-chrome-stable --headless --disable-gpu --user-data-dir="$(mktemp -d)" --dump-dom 'data:text/html,<p>sandbox-ok</p>' | grep -q sandbox-ok
 
       - name: Regenerate and commit
+        id: sync
         run: |
           before=$(git -C public rev-parse HEAD)
           source/scripts/publish/sync-public.sh public
           if [ "$(git -C public rev-parse HEAD)" != "$before" ]; then
-            git -C public push origin HEAD:main
+            # Only the sync commit goes into the PR, not build leftovers.
+            git -C public reset --hard HEAD
+            git -C public clean -fd
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "title=$(git -C public log -1 --format=%s)" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Open or update the sync pull request
+        if: steps.sync.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          path: public
+          token: ${{ secrets.SYNC_TOKEN }}
+          base: main
+          branch: sync/job-search-source
+          delete-branch: true
+          title: ${{ steps.sync.outputs.title }}
+          body: |
+            Regenerated from the private source by the Sync workflow (`scripts/publish/sync-public.sh`). Its gates ran before the commit.
+
+            This pull request is updated in place by every hourly run until it is merged. Merge it once CI and the personal-data scan pass.
