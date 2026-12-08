@@ -1,15 +1,17 @@
 name: Sync
 
-# Regenerates this repository from the private source with the source's
-# scripts/publish/sync-public.sh, then opens or updates ONE pull request from
-# the fixed branch sync/job-search-source into main. It never pushes to main,
-# so a branch rule that requires a PR and passing checks can sit on main. The
-# branch is rebuilt from main on every run, so hourly runs update the open PR
-# instead of piling up commits. The PR is created with SYNC_TOKEN, not
-# GITHUB_TOKEN: pull requests (and branch pushes) made with GITHUB_TOKEN do not
-# trigger CI, and the repository setting that lets Actions create PRs is off.
-# CI and Personal data run on the PR; when it is merged, CI success on main
-# triggers Release if the version is new.
+# Targets dev. Regenerates this repository from the private source with the
+# source's scripts/publish/sync-public.sh, then opens or updates ONE pull
+# request from the fixed branch sync/job-search-source into dev. It never
+# pushes to dev or main, so a branch rule that requires a PR and passing checks
+# can sit on the target branch. The branch is rebuilt from dev on every run, so
+# hourly runs update the open PR instead of piling up commits. The PR is
+# created with SYNC_TOKEN, not GITHUB_TOKEN: pull requests (and branch pushes)
+# made with GITHUB_TOKEN do not trigger CI, and the repository setting that
+# lets Actions create PRs is off. CI and Personal data run on the PR.
+#
+# This workflow is paused (disabled) until the dev to main promotion: synced
+# changes land in dev, and dev is promoted to main at release time.
 on:
   schedule:
     - cron: "23 * * * *"
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: public
-          ref: main
+          ref: dev
           fetch-depth: 0
           token: ${{ secrets.SYNC_TOKEN }}
 
@@ -124,7 +126,7 @@ jobs:
         with:
           path: public
           token: ${{ secrets.SYNC_TOKEN }}
-          base: main
+          base: dev
           branch: sync/job-search-source
           delete-branch: true
           title: ${{ steps.sync.outputs.title }}
