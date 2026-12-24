@@ -19,10 +19,16 @@
   closing: "Kind regards,",
   signature: "",
   logo: "",
+  // Document language code; "he" prints right to left with Hebrew labels.
+  lang: "en",
+  is-rtl: false,
 ) = {
   return (it) => {
+    let labels = labels-for(lang)
     set page(paper: "a4", margin: (x: 2.3cm, y: 2.3cm))
     set text(font: body-font, size: 11pt, fill: body-color)
+    set text(lang: lang)
+    set text(dir: rtl) if is-rtl
     // Ragged-right body avoids the rivers and awkward word breaks that short
     // cover-letter paragraphs get under full justification.
     set par(leading: 0.6em, justify: false)
@@ -31,7 +37,7 @@
     grid(
       columns: (auto, 1fr),
       gutter: 12pt,
-      align(left, {
+      align(start, {
         if logo != "" {
           image(logo, height: 1.2cm)
           v(2pt)
@@ -39,19 +45,19 @@
         text(size: 24pt, weight: "bold", fill: accent)[#name]
         v(2pt)
         let items = ()
-        if email != "" { items.push(email) }
-        if phone != "" { items.push(phone) }
+        if email != "" { items.push(if is-rtl { ltr-isolate(email) } else { email }) }
+        if phone != "" { items.push(if is-rtl { ltr-isolate(phone) } else { phone }) }
         if linkedin != "" { items.push(link(linkedin)[#underline[LinkedIn]]) }
         if website != "" { items.push(link(website)[#underline[Website]]) }
         text(size: size-meta, fill: meta)[#items.join([#h(6pt)•#h(6pt)])]
       }),
-      align(right, {
+      align(end, {
         if date != "" {
           text(size: size-meta, fill: meta)[#date]
         }
         if company != "" and role != "" {
           v(6pt)
-          text(size: size-meta, fill: meta)[Re: #role]
+          text(size: size-meta, fill: meta)[#labels.re #role]
           linebreak()
           text(size: size-meta, fill: meta)[#company]
         }
@@ -66,11 +72,11 @@
 
     // ─── Recipient ─────────────────────────────────────────────────────
     if recipient != "" {
-      text(size: 11pt, weight: "medium")[Dear #recipient,]
+      text(size: 11pt, weight: "medium")[#labels.dear #recipient,]
       v(6pt)
     }
     if company != "" and role != "" {
-      text(size: 10pt, weight: "bold", fill: accent)[Application: #role — #company]
+      text(size: 10pt, weight: "bold", fill: accent)[#labels.application #role — #company]
       v(10pt)
     }
 
@@ -83,7 +89,7 @@
     // ─── Bullet Points ─────────────────────────────────────────────────
     if bullets.len() > 0 {
       for b in bullets {
-        pad(left: indent-bullet)[text(size: 11pt)[• #b]]
+        pad(..if is-rtl { (right: indent-bullet) } else { (left: indent-bullet) })[text(size: 11pt)[• #b]]
         v(3pt)
       }
       v(8pt)

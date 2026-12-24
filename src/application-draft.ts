@@ -1,3 +1,4 @@
+import { reviewClaimTruth } from "./claim-truth.js";
 import { bannedPhrasePromptList, findBannedPhrases } from "./banned-phrases.js";
 import { z } from "zod";
 import type { Profile } from "./profile-schemas.js";
@@ -411,7 +412,7 @@ The result is factual, specific, ATS-readable, ready for deterministic validatio
 </end_goal>
 
 <narrowing>
-Unknown evidence IDs, unsupported or placeholder numbers, skills listed as gaps, skill items that cite only their own skill label, bullets that cite no responsibility, achievement or project, and a summary with no work evidence will fail validation. Do not add a photo, references, an objective statement, or claims such as "measurable outcomes" unless those exact facts exist in profile evidence. These banned phrases fail validation in any field: ${bannedPhrasePromptList()}.
+Unknown evidence IDs, unsupported or placeholder numbers, skills listed as gaps, skill items that cite only their own skill label, bullets that cite no responsibility, achievement or project, and a summary with no work evidence will fail validation. Do not add a photo, references, an objective statement, or claims such as "measurable outcomes" unless those exact facts exist in profile evidence. A claim may not say more than its evidence: these also fail validation: evidence from another role under a bullet, a tool, degree, certificate, award or patent the profile does not show, leadership or executives the cited line does not mention, a figure in words that the evidence lacks, a true figure attached to something else, and any claim in a skill group title, the recipient or the closing. These banned phrases fail validation in any field: ${bannedPhrasePromptList()}.
 </narrowing>
 
 <application_context>
@@ -773,7 +774,7 @@ export function describesEmployerOnly(sentence: string): boolean {
   return EMPLOYER_CUE.some((cue) => cue.test(sentence)) && !FIRST_PERSON.test(sentence);
 }
 
-const GAP_DISCLOSURE = /\b(?:not yet|have not|haven't|has not|hasn't|do not have|don't have|never (?:used|worked|run)|no (?:hands-on |production |professional |direct )?experience|limited (?:experience|exposure)|rather than|instead of|(?:would|will) need to learn|plan to learn|(?:am|I'm) (?:currently )?learning|new to|less experience|not (?:used|worked with|run))\b/i;
+const GAP_DISCLOSURE = /\b(?:not yet|have not|haven't|has not|hasn't|do not have|don't have|do not hold|don't hold|never (?:used|worked|run)|no (?:hands-on |production |professional |direct )?experience|limited (?:experience|exposure)|rather than|instead of|(?:would|will) need to learn|plan to learn|(?:am|I'm) (?:currently )?learning|new to|less experience|not (?:used|worked with|run))\b/i;
 
 /** A sentence that states a limitation (negation, "rather than", "would need to learn") rather than a capability. */
 export function disclosesGap(sentence: string): boolean {
@@ -1072,6 +1073,16 @@ export function reviewApplicationDraft(draftInput: unknown, brief: ApplicationBr
       }
     }
   }
+
+  findings.push(...reviewClaimTruth(draft, brief, {
+    allClaims: allClaims(draft),
+    letterClaims,
+    splitSentences,
+    aboutEmployerOnly,
+    disclosesGap,
+    figures: (value) => numberTokens(value),
+    unbackedFigures: (value, items) => unbackedFigures(value, items.map(prepared)),
+  }));
 
   // "Dear Templafy — Corporate Security Engineer," is a subject line, not a
   // salutation (issue #8): the recipient is a person or the hiring team.

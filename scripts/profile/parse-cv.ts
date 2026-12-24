@@ -4,7 +4,7 @@
 //
 // Usage:
 //   bun run scripts/profile/parse-cv.ts <path-to-cv.tex>
-//   bun run scripts/profile/parse-cv.ts cv/main_example.tex
+//   bun run scripts/profile/parse-cv.ts my-cv.tex
 //   bun run scripts/profile/parse-cv.ts --help
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -61,7 +61,7 @@ const HELP = `parse-cv — Parse LaTeX CV files into structured profile data
 
 USAGE
   bun run scripts/profile/parse-cv.ts <path-to-cv.tex>
-  bun run scripts/profile/parse-cv.ts cv/main_example.tex
+  bun run scripts/profile/parse-cv.ts my-cv.tex
 
 FLAGS
   --help, -h          Show this help message
@@ -85,7 +85,7 @@ OUTPUT
   Exit code: 0 = success, 1 = error
 
 EXAMPLES
-  bun run scripts/profile/parse-cv.ts cv/main_example.tex
+  bun run scripts/profile/parse-cv.ts my-cv.tex
   bun run scripts/profile/parse-cv.ts --output data/staging/cv.json cv/main.tex
 `;
 

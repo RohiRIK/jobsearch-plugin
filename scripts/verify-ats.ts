@@ -3,7 +3,7 @@
  * ATS Text-Layer Verification CLI
  *
  * Usage:
- *   bun run scripts/verify-ats.ts cv/main_<company>.pdf
+ *   bun run scripts/verify-ats.ts <file>.pdf
  *   bun run scripts/verify-ats.ts --all
  */
 
@@ -13,6 +13,7 @@ import { resolve, join, basename as pathBasename } from "path";
 import { augmentedPath, resolveBin } from "../src/resolve-bin.js";
 import { walkDocuments } from "../src/naming.js";
 import { WORKSPACE as ROOT } from "../src/paths.js";
+import { hasPhoneNumber } from "../src/contact-text.js";
 
 
 // ─── PDF Text Extraction ────────────────────────────────────────────────────
@@ -103,11 +104,11 @@ export function checkAtsQuality(text: string, isCv: boolean, expectedOrder?: rea
 
   // 4. Phone number present (for CVs)
   if (isCv) {
-    const phoneRegex = /[\+]?[\d\s\-\(\)]{8,}/;
+    const phone = hasPhoneNumber(text);
     checks.push({
       name: "Phone in text layer",
-      pass: phoneRegex.test(text),
-      detail: !phoneRegex.test(text) ? "No phone number found" : undefined,
+      pass: phone,
+      detail: !phone ? "No phone number found" : undefined,
     });
   }
 
@@ -165,6 +166,10 @@ const CANONICAL_SECTION_ORDERS = [
   ["profile", "skills", "projects", "experience", "education", "certifications"],
 ] as const;
 
+/** The Hebrew labels in templates/design-system.typ. */
+const HEBREW_HEADINGS: Record<string, string> = {
+  "תמצית": "profile", "כישורים": "skills", "ניסיון תעסוקתי": "experience", "פרויקטים": "projects", "השכלה": "education", "הסמכות": "certifications",
+};
 const CV_HEADINGS = ["profile", "skills", "experience", "projects", "education", "certifications"];
 
 /**
@@ -176,7 +181,8 @@ const CV_HEADINGS = ["profile", "skills", "experience", "projects", "education",
 export function extractedHeadings(text: string): string[] {
   const found: string[] = [];
   for (const line of text.split("\n")) {
-    const word = line.trim().toLowerCase().replace(/[:.]$/, "");
+    const bare = line.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim().toLowerCase().replace(/[:.]$/, "");
+    const word = HEBREW_HEADINGS[bare] ?? bare;
     if (CV_HEADINGS.includes(word) && !found.includes(word)) found.push(word);
   }
   return found;

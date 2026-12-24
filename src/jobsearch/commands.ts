@@ -7,10 +7,11 @@
  * tests/jobsearch-cli.test.ts. Mutations set `mutation: true` and call
  * `confirmWrite` before writing.
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ApplicationStatus, JobApplicationCreate, generateApplicationId } from "../schemas.js";
-import { buildSourcePath, loadConfig, profileDocumentName } from "../naming.js";
+import { APPLICATION_ID, ApplicationStatus, JobApplicationCreate } from "../schemas.js";
+import { applicationOutputPath, buildSourcePath, loadConfig, profileDocumentName } from "../naming.js";
+import { readStamp, stampSource } from "../review-stamp.js";
 import { resolveBin } from "../resolve-bin.js";
 import { pendingFollowups } from "../../scripts/followup.js";
 import { selectTemplates } from "../../scripts/match/template-engine.js";
@@ -225,6 +226,32 @@ async function runRender(values: Values): Promise<CommandResult> {
   throw toolFailure("application", run);
 }
 
+/** The candidate's own yes to every claim, recorded in the documents it was given for. */
+async function runApprove(values: Values): Promise<CommandResult> {
+  const company = str(values, "company")!;
+  const role = str(values, "role")!;
+  const config = { ...loadConfig(), name: profileDocumentName(loadProfile(str(values, "profile")).identity) };
+  const files = (["cv", "cl"] as const).map((type) => applicationOutputPath(type, company, role, config).replace(/\.pdf$/, ".typ"));
+  const documents = files.map((file) => {
+    const path = join(WORKSPACE, file);
+    if (!existsSync(path)) throw new AgentError("not_found", `no rendered document at ${file}`, ["jobsearch render --help"]);
+    const source = readFileSync(path, "utf-8");
+    const stamp = readStamp(source);
+    if (stamp.status !== "valid") {
+      throw new AgentError("conflict", `${file} ${stamp.status === "edited" ? "changed after it was reviewed" : "did not come from jobsearch render"}, so there is no reviewed text to approve`, ["change the draft JSON, then jobsearch review and jobsearch render --force"]);
+    }
+    if (stamp.critic !== "passed") throw new AgentError("validation", `${file} was rendered without a passing critique`, ["answer critique.prompt from jobsearch review, then render again with --critique and --force"]);
+    return { path, source, stamp };
+  });
+  if (documents[0]!.stamp.draft !== documents[1]!.stamp.draft) throw new AgentError("conflict", "the CV and the cover letter come from different drafts", ["jobsearch render --force writes both from one draft"]);
+  const claims = files[0]!.replace(/_CV\.typ$/, "_CLAIMS.md");
+  const retry = `jobsearch approve --company ${JSON.stringify(company)} --role ${JSON.stringify(role)}`;
+  if (confirmWrite(values, "approve", retry)) return { data: { dryRun: true, files, claims, next: "show the user the PDFs and the claims sheet; pass --yes only after they confirm that every claim is true" }, exit: EXIT.dryRun };
+  const approved = new Date().toISOString().slice(0, 10);
+  for (const { path, source, stamp } of documents) writeFileSync(path, stampSource(source, { draft: stamp.draft, critic: stamp.critic, approved }));
+  return { data: { approved, files, claims, next: `jobsearch gate --company ${JSON.stringify(company)} --role ${JSON.stringify(role)}` } };
+}
+
 interface GateDoc {
   file: string;
   docType: string;
@@ -238,7 +265,7 @@ async function runGate(values: Values): Promise<CommandResult> {
   }
   const run = await runTool("reevaluate", passThrough(values, ["company", "role", "type", "file", "market", "profile", "allow-missing-ats"]), { timeoutMs: 300_000 });
   if (run.json === undefined) throw toolFailure("reevaluate", run);
-  const report = run.json as { documents: GateDoc[]; pass: boolean };
+  const report = run.json as { documents: GateDoc[]; pass: boolean; submissionReady: boolean };
   const documents = values.verbose === true
     ? report.documents
     : report.documents.map((d) => ({
@@ -247,7 +274,7 @@ async function runGate(values: Values): Promise<CommandResult> {
         pass: d.pass,
         failing: d.gates.filter((g) => g.pass !== true).map((g) => ({ gate: g.gate, pass: g.pass, detail: g.detail, ...(g.hint ? { hint: g.hint } : {}) })),
       }));
-  return { data: { pass: report.pass, documents, submissionReady: report.pass && values["allow-missing-ats"] !== true }, exit: report.pass ? EXIT.ok : EXIT.verdictFailed };
+  return { data: { pass: report.pass, documents, submissionReady: report.submissionReady }, exit: report.pass ? EXIT.ok : EXIT.verdictFailed };
 }
 
 // ─── scrape ─────────────────────────────────────────────────────────────────
@@ -256,10 +283,10 @@ async function runScrape(values: Values): Promise<CommandResult> {
   const limit = intFlag(str(values, "limit"), "limit", 25, 1);
   const run = await runTool("pipeline", ["scrape", ...passThrough(values, ["query", "portals"])], { timeoutMs: 180_000 });
   if (run.json === undefined) throw toolFailure("pipeline", run);
-  const out = run.json as { portals: Record<string, { added: number; error?: string }>; errored: string[]; newJobs: Array<Record<string, unknown>>; totalSeen: number };
+  const out = run.json as { portals: Record<string, { found: number; added: number; error?: string; warning?: string }>; errored: string[]; empty: string[]; newJobs: Array<Record<string, unknown>>; totalSeen: number };
   const newJobs = out.newJobs.slice(0, limit).map((j) => ({ title: j.title, company: j.company, location: j.location, url: j.url, portal: j.portal, market: j.market }));
   return {
-    data: { portals: out.portals, errored: out.errored, newJobs: out.newJobs.length, jobs: newJobs, totalSeen: out.totalSeen },
+    data: { portals: out.portals, errored: out.errored, empty: out.empty, newJobs: out.newJobs.length, jobs: newJobs, totalSeen: out.totalSeen },
     exit: Object.values(out.portals).some((p) => !p.error) ? EXIT.ok : EXIT.external,
   };
 }
@@ -278,7 +305,7 @@ async function runTrackerList(values: Values): Promise<CommandResult> {
   const limit = intFlag(str(values, "limit"), "limit", 25, 1);
   return withTracker((tracker) => {
     const all = tracker.list({ status, company: str(values, "company") });
-    const rows = all.slice(0, limit).map((a) => ({ id: a.id, date: a.date, company: a.company, role: a.role, status: a.status, fit: a.fit_rating ?? null }));
+    const rows = values.verbose === true ? all.slice(0, limit) : all.slice(0, limit).map((a) => ({ id: a.id, date: a.date, company: a.company, role: a.role, status: a.status, fit: a.fit_rating ?? null }));
     return { data: { total: all.length, returned: rows.length, applications: rows } };
   });
 }
@@ -290,7 +317,6 @@ async function runTrackerAdd(values: Values): Promise<CommandResult> {
   validStatus(status);
   const fitRaw = str(values, "fit");
   const candidate = {
-    id: generateApplicationId(company),
     date: str(values, "date") ?? new Date().toISOString().slice(0, 10),
     company,
     role,
@@ -307,7 +333,7 @@ async function runTrackerAdd(values: Values): Promise<CommandResult> {
   }
   const preview = confirmWrite(values, "tracker-add", `jobsearch tracker-add --company ${JSON.stringify(company)} --role ${JSON.stringify(role)}`);
   return withTracker((tracker) => {
-    const existing = tracker.get(parsed.data.id);
+    const existing = tracker.findDuplicate(parsed.data);
     if (existing) {
       throw new AgentError("conflict", `application ${existing.id} already exists (${existing.company} — ${existing.role})`, [`jobsearch tracker-status --id ${existing.id} --status <status>`], true, { existing: { id: existing.id, status: existing.status } });
     }
@@ -320,7 +346,8 @@ async function runTrackerAdd(values: Values): Promise<CommandResult> {
 async function runTrackerStatus(values: Values): Promise<CommandResult> {
   const id = str(values, "id")!;
   const status = str(values, "status")!;
-  if (!/^app_\d{8}_[a-z0-9-]+$/.test(id)) throw new AgentError("validation", `malformed --id ${JSON.stringify(id)}`, ["jobsearch tracker-list"]);
+  const note = str(values, "note")?.trim();
+  if (!APPLICATION_ID.test(id)) throw new AgentError("validation", `malformed --id ${JSON.stringify(id)}`, ["jobsearch tracker-list"]);
   if (!ApplicationStatus.safeParse(status).success) {
     throw new AgentError("validation", `unknown --status ${JSON.stringify(status)}`, [`use one of: ${STATUSES.join(", ")}`]);
   }
@@ -328,10 +355,13 @@ async function runTrackerStatus(values: Values): Promise<CommandResult> {
   return withTracker((tracker) => {
     const existing = tracker.get(id);
     if (!existing) throw new AgentError("not_found", `no application ${id}`, ["jobsearch tracker-list"]);
-    const change = { id, from: existing.status, to: status };
-    if (existing.status === status) return { data: { ...change, changed: false } };
+    const change = { id, from: existing.status, to: status, ...(note ? { note } : {}) };
+    if (existing.status === status && !note) return { data: { ...change, changed: false } };
     if (preview) return { data: { ...change, changed: false, dryRun: true }, exit: EXIT.dryRun };
-    tracker.update(id, { status: status as ApplicationStatus });
+    tracker.update(id, {
+      status: status as ApplicationStatus,
+      ...(note ? { notes: [existing.notes, `${new Date().toISOString().slice(0, 10)}: ${note}`].filter(Boolean).join("\n") } : {}),
+    });
     return { data: { ...change, changed: true } };
   });
 }
@@ -458,14 +488,26 @@ export const CORE_COMMANDS: Record<string, CommandSpec> = {
       role: { type: "string", description: "Override draft role" },
       market: { type: "string", description: "Force a market code" },
       language: { type: "string", description: "Document language; required to confirm one that differs from the posting's" },
-      critique: { type: "string", description: "The rubric critic's JSON for this draft; when given, render writes only if critique.next.action is ship" },
+      critique: { type: "string", description: "The rubric critic's JSON for this draft; when given, render writes only if critique.next.action is ship. Without it the result is a preview that is never submissionReady" },
       round: { type: "string", description: "Regeneration rounds already done: 0, 1 or 2 (with --critique)" },
       ...MUTATION_FLAGS,
     },
     run: runRender,
   },
+  approve: {
+    summary: "Record that the candidate confirmed every claim in the rendered CV and cover letter; only after they read the PDFs and the _CLAIMS.md sheet and said yes",
+    mutation: true,
+    output: "json",
+    flags: {
+      company: { type: "string", required: true, description: "Employer" },
+      role: { type: "string", required: true, description: "Role title" },
+      profile: PROFILE_FLAG,
+      ...MUTATION_FLAGS,
+    },
+    run: runApprove,
+  },
   gate: {
-    summary: "Shipping gate (compile, pages, layout, ATS, naming): failing gates + fix hints; exit 1 until it passes",
+    summary: "Shipping gate (compile, review, critic, approval, pages, layout, ATS, naming): open gates + fix hints; exit 1 on a failure; send only when submissionReady is true",
     mutation: false,
     output: "json",
     mcpTool: "jobsearch_gate",
@@ -514,6 +556,7 @@ export const CORE_COMMANDS: Record<string, CommandSpec> = {
       status: { type: "string", description: `Filter: ${STATUSES.join("|")}`, enum: STATUSES },
       company: { type: "string", description: "Substring filter on company" },
       limit: { type: "string", description: "Max rows", default: "25" },
+      verbose: { type: "boolean", description: "Every column: sector, channel, notes, source, files" },
     },
     run: runTrackerList,
   },
@@ -535,12 +578,13 @@ export const CORE_COMMANDS: Record<string, CommandSpec> = {
     run: runTrackerAdd,
   },
   "tracker-status": {
-    summary: "Change an application's status",
+    summary: "Change an application's status, and optionally append a dated note",
     mutation: true,
     output: "json",
     flags: {
       id: { type: "string", required: true, description: "Application id (app_YYYYMMDD_slug)" },
       status: { type: "string", required: true, description: STATUSES.join("|"), enum: STATUSES },
+      note: { type: "string", description: "Appended to the notes with today's date" },
       ...MUTATION_FLAGS,
     },
     run: runTrackerStatus,

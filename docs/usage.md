@@ -22,7 +22,7 @@ Documents-folder mode (Path A) is the richest — see `documents/README.md` for 
 
 ```
 documents/
-├── cv/              # Master CV (PDF or .tex)
+├── cv/              # Master CV (PDF, or an older .tex)
 ├── linkedin/        # LinkedIn profile export (PDF)
 ├── diplomas/        # Degree certificates and transcripts
 ├── references/      # Reference letters
@@ -46,10 +46,6 @@ Supported portals:
 | AllJobs | 🇮🇱 Israel | AllJobs.co.il |
 | Drushim | 🇮🇱 Israel | Drushim.co.il |
 | JobMaster | 🇮🇱 Israel | JobMaster.co.il |
-| Akademikernes Jobbank | 🇩🇰 Denmark | jobbank.dk |
-| Jobdanmark | 🇩🇰 Denmark | jobdanmark.dk |
-| Jobindex | 🇩🇰 Denmark | jobindex.dk |
-| Jobnet | 🇩🇰 Denmark | jobnet.dk (government portal) |
 | LinkedIn | 🌐 Global | Country-agnostic, zero runtime dependencies |
 
 After a scrape, pick a match to apply directly, or run `/rank` first to batch-score them.
@@ -60,7 +56,7 @@ The full drafter-reviewer application pipeline:
 
 ```bash
 # Apply via URL
-/apply https://jobindex.dk/job/1234567
+/apply https://careers.example.com/jobs/1234567
 
 # If the URL can't be fetched, paste the full job description:
 /apply <paste the full job description here>
@@ -97,13 +93,11 @@ Analyzes the gap between your profile and tracked job postings. Produces a prior
 
 ### `/add-template` — Register Custom Templates
 
-Registers your own LaTeX or Typst CV or cover letter template. The command interviews you for the template's instructions (compile engine, fonts, style rules, page limit), stores everything under `templates/`, runs a mandatory test compile, and activates the template.
+Adds your own Typst CV layout, CV template or cover letter, and compiles it before calling it done. Needs a source checkout.
 
 ```bash
 /add-template             # Interactive registration
 /add-template --list      # Show registered templates
-/add-template --use <name>  # Switch active template
-/add-template --use default # Revert to stock templates
 ```
 
 Templates are stored with `[PLACEHOLDER]` tokens instead of personal data, so they're safe to commit and share.
@@ -162,7 +156,7 @@ bun run market --format text                   # Demand snapshot from scraped jo
 
 ```bash
 bun run api                                    # REST API + web dashboard at 127.0.0.1:8317
-bun run mcp                                    # MCP server (stdio) for external agents
+bun run jobsearch mcp                          # MCP server (stdio) for external agents
 bun run test                                   # Run the full test suite (93 tests)
 ```
 

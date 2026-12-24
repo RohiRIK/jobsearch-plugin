@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Profile } from "../profile-schemas.js";
+import { placeholderFields, placeholderMessage } from "../profile-placeholders.js";
 import { detectMarket, preferredLanguage } from "../market-profiles.js";
 import { selectProjects } from "../project-matching.js";
 import { summarizeText } from "../../scripts/jobs/summarize.js";
@@ -51,6 +52,8 @@ export function loadProfile(path: string | undefined): Profile {
     const issue = parsed.error.issues[0];
     throw new AgentError("validation", `profile failed validation at ${issue?.path.join(".") || "<root>"}: ${issue?.message}`);
   }
+  const placeholders = placeholderFields(parsed.data);
+  if (placeholders.length > 0) throw new AgentError("validation", placeholderMessage(placeholders));
   return parsed.data;
 }
 

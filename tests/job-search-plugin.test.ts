@@ -103,6 +103,9 @@ describe("Hermes portable manifest (Agent Plugins v1)", () => {
     for (const field of Object.keys(server)) expect(STDIO_FIELDS.has(field)).toBe(true);
     expect(server.command.startsWith("./")).toBe(true);
     expect(existsSync(join(PLUGIN, server.command))).toBe(true);
+    // Hermes starts servers with a filtered environment, so the workspace
+    // must be passed on by name. Hermes leaves it out when it isn't set.
+    expect(server.env).toEqual({ JOB_SEARCH_HOME: "${JOB_SEARCH_HOME}" });
   });
 });
 

@@ -90,10 +90,11 @@ export class Tracker {
     }
 
     this.db = new Database(dbPath);
+    // Concurrent readers/writers (MCP server + CLI + tests) wait instead of failing on a held lock.
+    // First, because switching to WAL itself needs the lock.
+    this.db.exec("PRAGMA busy_timeout = 3000");
     this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec("PRAGMA foreign_keys = ON");
-    // Concurrent readers/writers (MCP server + CLI + tests) wait instead of failing on a held lock.
-    this.db.exec("PRAGMA busy_timeout = 3000");
     this.db.exec(SCHEMA);
     // Additive migration for DBs created before the reevaluation column existed.
     try {
@@ -101,6 +102,7 @@ export class Tracker {
     } catch {
       /* column already exists */
     }
+    this.repairEmptySlugs();
   }
 
   // ─── CRUD ───────────────────────────────────────────────────────────────
@@ -135,17 +137,69 @@ export class Tracker {
     return row ? this.parseRow(row) : null;
   }
 
-  insert(data: JobApplicationCreate): JobApplication {
-    const id = data.id || generateApplicationId(data.company);
-    const now = new Date().toISOString();
+  /**
+   * Record an application, or return the one already recorded. The same company
+   * and role on the same date is a duplicate, as is an identical posting
+   * (content hash). Another role at that company gets its own id.
+   */
+  add(data: JobApplicationCreate): { application: JobApplication; created: boolean } {
+    return this.db.transaction(() => {
+      const existing = this.findDuplicate(data);
+      if (existing) return { application: existing, created: false };
+      if (data.id && this.get(data.id)) throw new Error(`Application id ${data.id} already belongs to another application`);
+      return { application: this.insertRow(data, data.id || this.freeId(data.company)), created: true };
+    }).immediate();
+  }
 
-    const contentHash =
-      data.source
-        ? computeContentHash(data.role, data.company, data.notes || "")
-        : null;
+  /** `add` for callers that do not care whether the application was already there. */
+  insert(data: JobApplicationCreate): JobApplication {
+    return this.add(data).application;
+  }
+
+  findDuplicate(data: JobApplicationCreate): JobApplication | null {
+    const same = (a: string, b: string) => a.normalize("NFC").trim().toLowerCase() === b.normalize("NFC").trim().toLowerCase();
+    const rows = this.db.prepare("SELECT * FROM applications WHERE date = ?").all(data.date) as Record<string, unknown>[];
+    const row = rows.find((r) => same(String(r.company), data.company) && same(String(r.role), data.role));
+    if (row) return this.parseRow(row);
+    const hash = this.contentHash(data);
+    return hash ? this.findByHash(hash) : null;
+  }
+
+  private contentHash(data: JobApplicationCreate): string | null {
+    return data.source ? computeContentHash(data.role, data.company, data.notes || "") : null;
+  }
+
+  private freeId(company: string, date?: string): string {
+    const generated = generateApplicationId(company);
+    const base = date ? generated.replace(/^app_\d{8}/, `app_${date}`) : generated;
+    const taken = this.db.prepare("SELECT 1 FROM applications WHERE id = ?");
+    let id = base;
+    for (let n = 2; taken.get(id); n++) id = `${base}-${n}`;
+    return id;
+  }
+
+  /**
+   * Company names with no Latin letters used to produce ids such as
+   * `app_20261222_`, which fail validation and broke every listing.
+   */
+  private repairEmptySlugs(): void {
+    const broken = "SELECT id, company FROM applications WHERE id GLOB 'app_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_'";
+    if (!this.db.prepare(broken).get()) return;
+    this.db.transaction(() => {
+      for (const row of this.db.prepare(broken).all() as Array<{ id: string; company: string }>) {
+        const id = this.freeId(row.company, row.id.slice(4, 12));
+        this.db.prepare("UPDATE applications SET id = ? WHERE id = ?").run(id, row.id);
+        this.db.prepare("UPDATE document_versions SET application_id = ? WHERE application_id = ?").run(id, row.id);
+      }
+    }).immediate();
+  }
+
+  private insertRow(data: JobApplicationCreate, id: string): JobApplication {
+    const now = new Date().toISOString();
+    const contentHash = this.contentHash(data);
 
     const stmt = this.db.prepare(`
-      INSERT OR IGNORE INTO applications (
+      INSERT INTO applications (
         id, date, company, sector, role, role_type, channel,
         status, contact_person, fit_rating, notes,
         cv_file, cover_letter_file, source, content_hash,

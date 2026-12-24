@@ -2,106 +2,12 @@
 
 <!-- SETUP: Profile statements and section ordering are personalized by running /setup -->
 
-> **Legacy LaTeX path.** The evidence-grounded workflow (`jobsearch prepare` → draft → `jobsearch review` → render) takes its section rules from `SectionRubrics.md`, and those rules win wherever this guide differs. This file keeps the LaTeX compile notes and the relevance-weighted cutting method. Never invent a metric: a number appears only when the evidence has it; otherwise state the scope or the concrete result.
-
-## Template: LaTeX moderncv (Banking Style)
-
-All CVs use the moderncv LaTeX package with the "banking" style and "blue" color scheme.
-
-**Output file:** `assets/cv/main_<company>.tex`
-**Compile with:** **lualatex** on MiKTeX/TeX Live. pdflatex often fails on modern MiKTeX installs with `fontawesome5` font-expansion errors; lualatex handles the same sources cleanly.
-**Master reference:** `assets/cv/main_example.tex` (comprehensive CV with all competencies, experience, and achievements - use as source when building targeted CVs)
-
-### Compile command
-
-```bash
-cd cv && lualatex -interaction=nonstopmode main_<company>.tex
-```
-
-Expected output: `Output written on main_<company>.pdf (2 pages, ...)`. Any page count other than 2 is a failure that must be fixed before presenting to the user.
-
-## Document Structure
-
-```latex
-\documentclass[11pt,a4paper,sans]{moderncv}
-\moderncvstyle{banking}
-\moderncvcolor{blue}
-
-% Force both first and last name AND section headings to render in moderncv
-% blue (color1). Default banking on lualatex+MiKTeX leaves these black, which
-% looks inconsistent with the rest of the blue accent scheme.
-\renewcommand*{\firstnamestyle}[1]{{\fontsize{34}{36}\bfseries\upshape\color{color1}#1}}
-\renewcommand*{\lastnamestyle}[1]{{\fontsize{34}{36}\bfseries\upshape\color{color1}#1}}
-\renewcommand*{\sectionstyle}[1]{{\sectionfont\color{color1}#1}}
-
-\usepackage[utf8]{inputenc}
-\usepackage{hyperref}
-\hypersetup{
-    colorlinks=true,
-    linkcolor=blue,
-    filecolor=magenta,
-    urlcolor=blue,
-    pdftitle={[YOUR_NAME] - CV},
-    pdfpagemode=FullScreen,
-}
-\usepackage[scale=0.77]{geometry}
-\usepackage{import}
-
-% Personal data
-\name{[FIRST_NAME]}{[LAST_NAME]}
-\address{[YOUR_ADDRESS]}{}{}
-\phone[mobile]{[YOUR_PHONE]}
-\email{[YOUR_EMAIL]}
-\extrainfo{\href{[YOUR_LINKEDIN_URL]}{LinkedIn}, \href{[YOUR_GITHUB_URL]}{GitHub}}
-
-\begin{document}
-\makecvtitle
-
-% 1. Profile statement (2-3 sentences, 40-65 words; see SectionRubrics.md "Summary")
-% 2. Skills section
-% 3. Education section
-% 4. Professional Experience section
-% 5. Selected Publications (if applicable)
-% 6. Honors and Awards (if applicable)
-% 7. References
-
-\end{document}
-```
-
-### Color overrides
-
-The three `\renewcommand*` lines in the preamble are required on lualatex+MiKTeX. Without them the firstname, lastname, and section headings render in black even though `\moderncvcolor{blue}` is set, which looks inconsistent with the rest of the blue accent scheme (links, bullet markers, contact icons). The override forces all three to use `color1` (moderncv's accent colour, which becomes blue under `\moderncvcolor{blue}`). Both names render bold; if you prefer the firstname in regular weight, change the firstnamestyle override from `\bfseries` to `\mdseries`. Don't drop the override - on most modern installs the defaults render visibly wrong.
-
-### Spacing inside itemize lists (important)
-
-**Do not place `\vspace{...}` between `\item` entries in an `itemize` list.** Even though the source looks symmetric, this pattern occasionally produces a noticeably oversized gap before a single item: the inter-item `\vspace` creates a paragraph break that interacts unpredictably with the list's internal `\itemsep`, so LaTeX renders one of the gaps wider than the rest. Remove the inter-item `\vspace` and let `itemize` use its native uniform spacing.
-
-```latex
-% WRONG - intermittently produces an oversized gap before one bullet
-\begin{itemize}
-\item \textbf{Foo}: ...
-\vspace{1pt}
-\item \textbf{Bar}: ...
-\vspace{1pt}
-\item \textbf{Baz}: ...
-\end{itemize}
-
-% RIGHT - uniform spacing using the list's native itemsep
-\begin{itemize}
-\item \textbf{Foo}: ...
-\item \textbf{Bar}: ...
-\item \textbf{Baz}: ...
-\end{itemize}
-```
-
-Two related patterns are fine and should be kept:
-- `\vspace{1pt}` immediately after `\section{...}` (between section heading and first item) - this is between the heading and the list, not between list items.
-- `\vspace{3pt}` between top-level `\cventry` blocks in Professional Experience or Education - this gives breathing room between roles and renders consistently.
+`jobsearch render` writes and compiles the CV from the draft JSON. This guide covers what to say and what to cut. The section rules come from `SectionRubrics.md`, and those rules win wherever this guide differs. Never invent a metric: a number appears only when the evidence has it; otherwise state the scope or the concrete result.
 
 ## Section-by-Section Tailoring
 
 ### Profile Statement / Elevator Pitch (Best Practice)
-This is the most important section to customize. It appears right after `\makecvtitle`.
+This is the most important section to customize. It appears right under the header.
 
 Follow the Summary rubric in `SectionRubrics.md`: 2-3 sentences (40-65 words) that state the role identity with scope from evidence, one concrete proof tied to the posting's top requirement, and what the team gets. Focus on what the employer gains from hiring you.
 
@@ -146,54 +52,27 @@ If there is a gap in your employment history:
 - End with: "More references are available upon request."
 - **Do not attach reference letters** - employers typically contact references directly
 
-## Compile-and-Inspect Loop (MANDATORY)
+## Fixing page problems
 
-After writing the CV and before presenting to the user, always compile and visually inspect the PDF. Iterate until the layout is clean. Workflow:
+Look at every page of the compiled PDF. Change the draft or the layout, never the generated `.typ`.
 
-1. Run `lualatex -interaction=nonstopmode main_<company>.tex`
-2. Check the output page count: must be exactly 2
-3. Read the PDF via the Read tool and visually inspect both pages
-4. Check for **orphaned entries**: a `\cventry` title line must never sit alone at the bottom of page 1 with its bullets on page 2
-
-### Fixing common page-break problems
-
-**Problem: entry title on page 1, bullets orphaned to page 2**
-Add `\needspace{5\baselineskip}` immediately before the problematic `\cventry`:
-```latex
-\needspace{5\baselineskip}
-\item{\cventry{YEAR--YEAR}{Role Title}{Organization}{Location}{}{...}}
-```
-Include `\usepackage{needspace}` in the preamble.
-
-**Problem: one trailing section spills to page 3 (e.g., References alone on page 3)**
-Add `\enlargethispage{2-3\baselineskip}` before a late section (e.g., before `\section{Honors and Awards}`) to stretch page 2 by a few lines. This is the standard LaTeX rescue for near-miss overflows.
-
-**Problem: 3 pages with significant content on page 3**
-Cut content — do not compress geometry or `\vspace`. See "Relevance-weighted cutting" below for the rule.
-
-**Problem: content finishes early on page 2 (feels thin)**
-Restore the highest-relevance item that was previously cut — a CV that ends mid-page 2 looks incomplete.
+- **Too many pages:** cut content (see "Relevance-weighted cutting"), or choose a denser layout. `jobsearch render ... --fit` reports which layouts fit.
+- **Last page nearly empty:** restore the most relevant item that was cut, or use `--fit`. Never pad.
 
 ## ATS Parseability
 
-Most employers run CVs through an ATS before a human sees them, and the ATS reads the PDF's embedded **text layer**, not the rendered page. A CV can pass visual inspection and still extract as garbage. After the layout passes the compile-and-inspect loop, verify the text layer:
-
-```bash
-cd cv && pdftotext -layout main_<company>.pdf main_<company>.txt
-```
-
-`pdftotext` comes from [poppler](https://poppler.freedesktop.org/), not the TeX distribution. It is optional for drafting but required for the shipping gate. If it is missing, install Poppler; `--allow-missing-ats` is an explicitly degraded local check and does not verify shipment readiness.
+Most employers run CVs through an ATS before a human sees them, and the ATS reads the PDF's embedded **text layer**, not the rendered page. `jobsearch gate` checks it with `pdftotext` from [Poppler](https://poppler.freedesktop.org/), which the shipping gate requires; `--allow-missing-ats` is an explicitly degraded local check and does not verify shipment readiness. To look yourself: `pdftotext -layout <file>.pdf -`.
 
 What to check in the extraction:
 
-- **Contact details as literal text.** The stock template's fontawesome contact icons extract as glyph names (`MOBILE-ALT`, `Envelope`) - harmless noise, because the actual address and number are printed beside them. The failure mode is a contact detail carried *only* by an icon or a hyperlink (like the `LinkedIn` link text, whose URL is not in the text layer): invisible to an ATS. The email address must always appear as printed text.
-- **No garbled output.** `(cid:NNN)` markers or `�` characters mean a font is embedded without a Unicode mapping - an ATS sees the same garbage. This shows up with unusual fonts in custom templates, not with the stock moderncv setup under lualatex.
-- **Reading order.** The stock banking style is single-column, so extraction order matches visual order. Custom templates (via `/add-template`) with sidebars or multi-column layouts can interleave unrelated lines; if extraction order is scrambled, the user is trading ATS compatibility for looks and should be told.
+- **Contact details as literal text.** The email address and phone number must appear as printed text. A detail carried only by an icon or a hyperlink is invisible to an ATS.
+- **No garbled output.** `(cid:NNN)` markers or `�` characters mean a font is embedded without a Unicode mapping - an ATS sees the same garbage. This shows up with unusual fonts in custom templates.
+- **Reading order.** The shipped templates are single-column, so extraction order matches visual order. Custom templates (via `/add-template`) with sidebars or multi-column layouts can interleave unrelated lines; if extraction order is scrambled, the user is trading ATS compatibility for looks and should be told.
 - **Keyword coverage.** Match the posting's required/preferred terms against the extracted text, in the posting's language. Prefer the posting's exact term over a synonym when it is truthfully applicable - ATS matching is often literal. Never add a keyword the profile does not support.
 
-## Page Budget - Hard 2-Page Limit
+## Page Budget
 
-The CV **must** fit on exactly 2 pages when compiled. Use these content limits as a guide:
+The market sets the page count (`jobsearch run markets show <code>`; two pages in most of Europe, one in the US). For two pages:
 
 | Section | Max budget |
 |---------|-----------|
@@ -207,7 +86,7 @@ The CV **must** fit on exactly 2 pages when compiled. Use these content limits a
 | Awards | 3 entries, single line each |
 | References | "Available upon request." (single line) |
 
-**If in doubt, cut rather than squeeze.** Reducing `\vspace` or geometry scale to force-fit content makes the CV look cramped.
+**If in doubt, cut rather than squeeze.** Force-fitting content makes the CV look cramped.
 
 ## Relevance-weighted cutting (the right way to shrink a CV)
 
@@ -234,7 +113,7 @@ Cut the lowest-total-score line first, regardless of which section it sits in.
 
 - Do not mechanically cut from the bottom of a static section list without checking relevance. "Cut the oldest role first" is wrong if that role is literally about the skill the posting asks for.
 - Do not cut the one concrete example the cover letter leans on. Relevance is measured against the cover letter you wrote, not just the job posting — interviewers will have read both.
-- Do not cut to fit if the fit is borderline (2.02 pages). Prefer `\enlargethispage{2-3\baselineskip}` on a late section for near-misses; reserve content cuts for genuine overflow (content on page 3 that is more than a single trailing section).
+- Do not cut to fit if the fit is borderline. Try a denser layout with `--fit` first; keep content cuts for genuine overflow.
 
 ## Recommended Section Order
 

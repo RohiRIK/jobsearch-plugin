@@ -1,6 +1,6 @@
 # Templates
 
-This folder holds document templates — both shipped Typst templates and user-registered LaTeX templates.
+This folder holds document templates — the shipped Typst templates and any you register.
 
 ## Shipped Typst Templates
 
@@ -33,29 +33,8 @@ HTML portfolio templates used by `bun run portfolio` (profile → static HTML). 
 | `modern` | HTML | Inter + JetBrains Mono, OKLCH slate-indigo with amber accent, sharp 2px stance. Light/dark themes. |
 | `terminal` | HTML | Monospace green-on-black retro CLI aesthetic, blinking cursor, box-drawing sections. Dark-only. |
 
-## User-Registered Templates
+## Your Own Templates
 
-This folder also holds user-registered LaTeX templates, managed by the `/add-template` command. The framework works out of the box with its stock templates (moderncv for CVs, `cover.cls` for cover letters) — this folder only gets additional content when you register your own.
+`/add-template` adds a Typst template next to the shipped ones: `cv/<name>/` or `cover/<name>/`, each with `template.typ` and `meta.json`. It must accept the same parameters as `modern`, because `jobsearch render` passes all of them. Select it with `--cv-template <name>` or `--cl-template <name>`. To change only colours or spacing on the CV, add a layout to `cv/modern` instead.
 
-### Layout
-
-```
-templates/
-├── cv/
-│   └── <template-name>/
-│       ├── template.tex     # Profile-agnostic skeleton ([PLACEHOLDER] tokens)
-│       ├── TEMPLATE.md      # Manifest: engine, fonts, page limit, style rules, pitfalls
-│       ├── *.cls / *.sty    # Custom class/style files (if the template needs them)
-│       └── fonts/           # Bundled font files (if not using system fonts)
-└── cover/
-    └── <template-name>/
-        └── (same layout)
-```
-
-### How it works
-
-- `/add-template` interviews you for the template's instructions (compile engine, fonts, style rules, page limit), stores the files here, and runs a mandatory test compile before registering anything.
-- Activating a template makes it available to the shared application render workflow and its template-selection step.
-- `/add-template --list` shows registered templates; `/add-template --use <name>` switches; `/add-template --use default` reverts to the stock templates.
-
-Templates are stored with `[PLACEHOLDER]` tokens instead of personal data, so they are safe to commit and share.
+Templates hold no personal data, so they are safe to commit and share. LaTeX templates are not supported.

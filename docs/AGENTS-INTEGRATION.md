@@ -43,11 +43,11 @@ Non-Claude installs also put a `jobsearch` shim in `~/.local/bin`. From a checko
 
 Named tools accept `posting_text` instead of a file path for hosts without filesystem access. Also served: resource `jobsearch://reports/latest` and the user-invoked `tailor_application` prompt (the host LLM drafts; the server never picks a provider). There is no generic shell, delete or profile-mutation tool. Seven tools, about 4.6 KB of schema (was 15 tools, 12.1 KB).
 
-The previous 15-tool server remains `bun run mcp` in a checkout for one release, for registrations that still point at `scripts/mcp/server.ts` (its tools include `prepare_application` and `review_application_draft`).
+The pre-2.0 server (`bun run mcp`, `scripts/mcp/server.ts`) has been removed. `jobsearch hosts-doctor` finds registrations that still point at it and says how to replace them.
 
 ## REST / auth
 
-`bun run api` serves the dashboard at `/` and `GET /api/profile`, `/api/jobs`, `/api/applications`, `/api/analytics`, `/api/reasoning`, `POST /api/applications`, `POST /api/score`, and `PATCH /api/applications/:id`. By default it binds `127.0.0.1:8317`; Docker sets `HOST=0.0.0.0` inside the container and host mapping remains localhost. Set `API_KEY` to require `x-api-key` for `/api/*` (timing-safe comparison). Without it, local API calls are unauthenticated. Do not expose this service publicly without your own access controls.
+`bun run api` serves the dashboard at `/` and `GET /api/profile`, `/api/jobs`, `/api/applications`, `/api/analytics`, `/api/reasoning`, `POST /api/applications`, `POST /api/score`, and `PATCH /api/applications/:id`. By default it binds `127.0.0.1:8317`; Docker sets `HOST=0.0.0.0` inside the container and host mapping remains localhost. Set `API_KEY` to require `x-api-key` for `/api/*` (timing-safe comparison). Without it, local API calls are unauthenticated, but requests from another web page or addressed to another host name get 403 (`ALLOWED_HOSTS=name,name` allows more names). The built-in dashboard sends no key, so it shows no data while `API_KEY` is set. Do not expose this service publicly without your own access controls.
 
 ## Security posture
 

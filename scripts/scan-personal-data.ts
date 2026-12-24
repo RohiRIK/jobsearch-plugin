@@ -92,8 +92,7 @@ export const ALLOWED = [
   // North American 555 numbers are reserved for fiction: the exchange (or the
   // area code) is 555.
   /^\+1[-\s]?(\d{3}[-\s]?555|555[-\s]?\d{3})[-\s]?\d{4}$/,
-  // Sequential digits are nobody's phone number (e.g. the +45 12345678 in the
-  // jobnet API docs, next to "Jane Doe").
+  // Sequential digits are nobody's phone number (e.g. +45 12345678 in API docs).
   /^\+\d{1,3}[-\s]?1234[-\s]?5678$/,
   /^noreply@github\.com$/i,
   /^[^@\s]+@users\.noreply\.github\.com$/i,

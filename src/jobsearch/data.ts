@@ -6,7 +6,7 @@
  * `VACUUM INTO`, which produces a consistent snapshot even while WAL files exist.
  */
 import { Database } from "bun:sqlite";
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { CODE_ROOT, WORKSPACE, isCheckout } from "../paths.js";
 import { resolveBin } from "../resolve-bin.js";
@@ -99,8 +99,19 @@ export async function dataBackup(values: Values): Promise<CommandResult> {
   const tar = resolveBin("tar");
   if (!tar) throw new AgentError("unavailable", "tar is not installed", ["install tar, or copy the items listed by `jobsearch data-where` manually"]);
   mkdirSync(outDir, { recursive: true });
-  const proc = Bun.spawnSync([tar, "-czf", archive, "-C", WORKSPACE, ...existing], { stderr: "pipe" });
-  if (proc.exitCode !== 0) throw new AgentError("external", `tar failed: ${proc.stderr.toString().trim()}`);
+  // Archive a staged copy, not the live files: rows still in the -wal file are
+  // absent from tracker.db itself, so tarring it directly can lose all of them.
+  const staging = mkdtempSync(join(outDir, ".staging-"));
+  try {
+    for (const item of existing) copyItem(join(WORKSPACE, item), join(staging, item));
+    const proc = Bun.spawnSync([tar, "-czf", archive, "-C", staging, ...existing], { stderr: "pipe" });
+    if (proc.exitCode !== 0) {
+      rmSync(archive, { force: true });
+      throw new AgentError("external", `tar failed: ${proc.stderr.toString().trim()}`);
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
   return { data: { archive, items: existing, bytes: statSync(archive).size } };
 }
 

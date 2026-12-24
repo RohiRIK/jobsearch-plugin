@@ -11,6 +11,7 @@ const MIN_RULE_WIDTH_RATIO = 0.35;
 const RULE_COLLISION_BAND_PX = 6;
 const RULE_STROKE_HALF_HEIGHT_PX = 4;
 const MIN_COLLISION_PIXELS = 12;
+const ACCENT_TEXT_RATIO = 0.25;
 const MIN_RULE_Y_PX = 220; // excludes decorative/name typography in the header area
 
 export interface RuleCollision {
@@ -88,6 +89,25 @@ function accentRunsInRow(pixels: Uint8ClampedArray, width: number, y: number): A
     : [];
 }
 
+/**
+ * A line of bold accent-coloured text can cover as much of one row as a rule
+ * does. A rule is a thin stroke: just past its half-height there is no more
+ * accent ink, while text of that colour continues above or below.
+ */
+function isAccentText(pixels: Uint8ClampedArray, width: number, height: number, rule: { yPx: number; xMin: number; xMax: number }): boolean {
+  const accentIn = (y: number) => {
+    let count = 0;
+    if (y < 0 || y >= height) return 0;
+    for (let x = rule.xMin; x <= rule.xMax; x++) {
+      const offset = (y * width + x) * 4;
+      if (isAccent(pixels[offset], pixels[offset + 1], pixels[offset + 2], pixels[offset + 3])) count++;
+    }
+    return count;
+  };
+  const beyond = RULE_STROKE_HALF_HEIGHT_PX + 1;
+  return Math.max(accentIn(rule.yPx - beyond), accentIn(rule.yPx + beyond)) >= accentIn(rule.yPx) * ACCENT_TEXT_RATIO;
+}
+
 function detectRuleCollisions(pixels: Uint8ClampedArray, width: number, height: number): RuleCollision[] {
   const candidates: Array<{ yPx: number; xMin: number; xMax: number }> = [];
   for (let y = MIN_RULE_Y_PX; y < height; y++) {
@@ -121,6 +141,7 @@ function detectRuleCollisions(pixels: Uint8ClampedArray, width: number, height: 
 
   const collisions: RuleCollision[] = [];
   for (const rule of rules) {
+    if (isAccentText(pixels, width, height, rule)) continue;
     let nonRuleInkPixels = 0;
     for (let y = Math.max(0, rule.yPx - RULE_COLLISION_BAND_PX); y <= Math.min(height - 1, rule.yPx + RULE_COLLISION_BAND_PX); y++) {
       if (Math.abs(y - rule.yPx) <= RULE_STROKE_HALF_HEIGHT_PX) continue;
@@ -209,7 +230,7 @@ async function analyzePage(path: string, { createCanvas, loadImage }: Canvas): P
 
 /**
  * Rasterize a generated Typst source at high DPI and reject visible ink inside
- * a physical edge safety band. This fails closed for PDF-only/LaTeX documents
+ * a physical edge safety band. This fails closed for PDF-only documents
  * because this Snap Bun runtime cannot execute host PDF rasterizers reliably.
  */
 export const NON_FINAL_PAGE_SLACK = 0.17;
@@ -217,7 +238,7 @@ export const NON_FINAL_PAGE_SLACK = 0.17;
 export async function checkLayout(pdfPath: string, sourcePath?: string): Promise<LayoutReport> {
   if (!existsSync(pdfPath)) return failure(`PDF missing: ${pdfPath}`);
   if (!sourcePath?.endsWith(".typ") || !existsSync(sourcePath)) {
-    return failure("Layout verification requires the generated Typst source; PDF-only and LaTeX documents cannot be rasterized in this runtime");
+    return failure("Layout verification requires the generated Typst source; a PDF alone cannot be rasterized in this runtime");
   }
 
   const typst = resolveTypstCommand(CODE_ROOT);

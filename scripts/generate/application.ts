@@ -3,11 +3,14 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { ApplicationDraft, buildApplicationBrief, reviewApplicationDraft } from "../../src/application-draft.js";
-import { critiqueDraft } from "../../src/critique.js";
+import { critiqueDraft, draftDigest } from "../../src/critique.js";
+import { renderClaimSheet } from "../../src/claim-sheet.js";
+import { stampSource } from "../../src/review-stamp.js";
 import type { FitReport } from "./fit.js";
 import { PROFILE_LINKS, renderCoverLetterTypst, renderCvTypst, selectedLinks, type ProfileLink } from "../../src/application-renderers.js";
 import { detectMarket, getMarketProfile, resolvePostingLanguage } from "../../src/market-profiles.js";
 import { Profile } from "../../src/profile-schemas.js";
+import { placeholderFields, placeholderMessage } from "../../src/profile-placeholders.js";
 import { CV_LAYOUTS, RENDERABLE_CV_TEMPLATES } from "../../src/cv-options.js";
 import { buildSourcePath, loadConfig, profileDocumentName } from "../../src/naming.js";
 import { readStdin } from "../../src/stdin.js";
@@ -63,7 +66,8 @@ LLM FLOW
   2. Save the strict JSON response as draft.json.
   3. Run review; send critique.prompt to the critic and pass its JSON back with --critique.
   4. Follow critique.next: regenerate only the failing sections (at most 2 rounds), or report
-     the remaining findings to the user. Then render --compile and bun run reevaluate.
+     the remaining findings to the user. Then render --critique --compile, have the candidate
+     confirm the _CLAIMS.md sheet (jobsearch approve), and run bun run reevaluate.
 `;
 
 interface CliOptions {
@@ -117,7 +121,10 @@ function error(message: string, code: string, details?: unknown): number {
 }
 
 function loadProfile(path: string): Profile {
-  return Profile.parse(JSON.parse(readFileSync(path, "utf-8")));
+  const profile = Profile.parse(JSON.parse(readFileSync(path, "utf-8")));
+  const placeholders = placeholderFields(profile);
+  if (placeholders.length > 0) throw new Error(placeholderMessage(placeholders));
+  return profile;
 }
 
 async function readInput(path: string, label: string): Promise<string> {
@@ -282,13 +289,18 @@ async function render(options: CliOptions, profile: Profile): Promise<number> {
   // has no avatar slot never receives an image; a template that has one uses
   // the approved photo when the user has provided it.
   const photo = options.cvTemplate === "modern" && layoutOption.supportsAvatar && existsSync(photoPath) ? photoPath : undefined;
+  // With --critique we only get here when the critic passed this exact draft.
+  // Every render starts unapproved: approval belongs to the text, and this may be new text.
+  const record = { draft: draftDigest(draft, brief), critic: options.critique === undefined ? "not-run" : "passed" } as const;
+  const claimSheet = cvRelative.replace(/_CV\.typ$/, "_CLAIMS.md");
+  writeFileSync(join(ROOT, claimSheet), renderClaimSheet(draft, brief, reviewResult));
   writeFileSync(
     cvPath,
-    renderCvTypst({ profile, draft, outDir: dirname(cvPath), template: options.cvTemplate, market: brief.market, photo, layout, supportsAvatar: layoutOption.supportsAvatar, links: links.included, interests, projectLinks }),
+    stampSource(renderCvTypst({ profile, draft, outDir: dirname(cvPath), template: options.cvTemplate, market: brief.market, photo, layout, supportsAvatar: layoutOption.supportsAvatar, links: links.included, interests, projectLinks }), record),
   );
   writeFileSync(
     clPath,
-    renderCoverLetterTypst({ profile, draft, outDir: dirname(clPath), template: options.clTemplate, date: options.date, links: links.included }),
+    stampSource(renderCoverLetterTypst({ profile, draft, outDir: dirname(clPath), template: options.clTemplate, date: options.date, links: links.included }), record),
   );
 
   const compiled: Array<{ type: "cv" | "cl"; status: string; pages: number | null; error?: string }> = [];
@@ -321,7 +333,7 @@ async function render(options: CliOptions, profile: Profile): Promise<number> {
 
   process.stdout.write(
     JSON.stringify(
-      { written: true, files: { cv: cvRelative, coverLetter: clRelative }, links, language: languageNote, compiled, ...(fit ? { fit } : {}), review: reviewResult, next: `bun run reevaluate --company ${JSON.stringify(draft.company)} --role ${JSON.stringify(draft.role)} --market ${brief.market}` },
+      { written: true, files: { cv: cvRelative, coverLetter: clRelative, claims: claimSheet }, links, language: languageNote, compiled, ...(fit ? { fit } : {}), review: reviewResult, next: `bun run reevaluate --company ${JSON.stringify(draft.company)} --role ${JSON.stringify(draft.role)} --market ${brief.market}` },
       null,
       2,
     ) + "\n",

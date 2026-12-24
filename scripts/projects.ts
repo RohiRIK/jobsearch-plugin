@@ -10,7 +10,8 @@
  */
 
 import { parseArgs } from "node:util";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { writeState } from "../src/state-file.js";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { PortfolioProject, Profile } from "../src/profile-schemas.js";
@@ -194,7 +195,7 @@ export async function main(): Promise<number> {
     }
     const profile = loadProfile();
     profile.projects = found;
-    writeFileSync(PROFILE_PATH, JSON.stringify(profile, null, 2) + "\n");
+    writeState(PROFILE_PATH, profile);
     console.log(`synced ${found.length} projects into data/profile.json (${work} work, ${found.length - work} personal)`);
     console.log(`merged: ${Object.entries(MERGED_INTO).map(([a, b]) => `${a} -> ${b}`).join(", ")}`);
     return 0;
@@ -230,7 +231,7 @@ export async function main(): Promise<number> {
       return 1;
     }
     project.disclosure = cmd === "approve" ? "approved" : "restricted";
-    writeFileSync(PROFILE_PATH, JSON.stringify(profile, null, 2) + "\n");
+    writeState(PROFILE_PATH, profile);
     console.log(`${slug} is now ${project.disclosure} for application evidence`);
     return 0;
   }

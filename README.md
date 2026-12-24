@@ -21,7 +21,7 @@
 
 ---
 
-**jobsearch** turns your AI agent into a careful career assistant. You describe your experience once; for each posting it scores your fit with the gaps left visible, drafts a CV and cover letter that follow the target country's conventions, and refuses to ship anything it cannot trace back to your profile or that fails the document checks.
+**jobsearch** turns your AI agent into a careful career assistant. You describe your experience once; for each posting it scores your fit with the gaps left visible, drafts a CV and cover letter that follow the target country's conventions, and refuses to ship a document whose claims cite nothing in your profile or that fails the document checks.
 
 It is one self-contained plugin for **Claude Code, Hermes, OpenCode, OpenClaw and Pi**, and an MCP server for any other client. The model writes; deterministic TypeScript decides what is allowed out the door.
 
@@ -34,7 +34,7 @@ Asking a chatbot for a tailored CV fails in three predictable ways. **jobsearch*
 
 | The usual problem | What jobsearch does instead |
 |:--|:--|
-| The model invents skills, numbers and titles to match the posting. | Every sentence in a draft cites an evidence ID from your profile. `review` rejects uncited claims, numbers that appear nowhere in your profile, and gaps written up as strengths. |
+| The model invents skills, numbers and titles to match the posting. | Every sentence in a draft cites an evidence ID from your profile. `review` rejects uncited claims, numbers that appear nowhere in the cited evidence, and gaps written up as strengths. It cannot prove that the citation supports the sentence, so read the draft before you send it ([what the review does not catch](#what-the-review-does-not-catch)). |
 | The PDF looks fine but an applicant-tracking system reads garbage. | The shipping gate extracts the text layer the way an ATS does, checks contact details are literal text, counts pages, and rasterises every page to catch clipping and overlap. |
 | One generic CV format for every country. | 15 country profiles (page count, photo, section order, language) drive both template choice and the drafting prompt. The posting always overrides the default. |
 
@@ -75,7 +75,11 @@ Your profile, tracker and generated documents live in a workspace: `$JOB_SEARCH_
 
 <p align="center"><img src="assets/readme/pipeline.png" alt="Six steps: triage, prepare, draft (your agent), review, render, gate" width="100%"></p>
 
-Only step 3 uses a language model, and its output is checked by step 4. Everything else is deterministic: the same posting and profile give the same score, the same template and the same gate verdict. Each step is a command your agent can call on its own, so a host without the skills can still run the whole flow.
+Only step 3 uses a language model, and step 4 checks its output against the rules below. Everything else is deterministic: the same posting and profile give the same score, the same template and the same gate verdict. Each step is a command your agent can call on its own, so a host without the skills can still run the whole flow.
+
+### What the review does not catch
+
+`review` compares the words of each claim with the evidence it cites. It blocks evidence taken from another role, tools, degrees, certificates and awards the profile does not show, leadership the cited line does not mention, and figures (in digits or words) that are missing or measure something else. It does not understand the sentence. A careful overstatement in the evidence's own words can pass, and in a Hebrew or other non-English draft only tools, certificates and digits are compared. The rubric critic looks further, but it is a language model. So the last check is you: `render` writes a `_CLAIMS.md` sheet with every statement next to the profile lines it rests on, and `jobsearch approve` records your yes. Without a passing critique and your approval the gate never reports `submissionReady: true`. An agent can run `approve` too, so **read both documents before you send them.**
 
 ## Built for agents
 
@@ -96,7 +100,7 @@ Every `jobsearch` command follows the same contract:
 
 | Area | What's included |
 |:--|:--|
-| **Find roles** | Portal scrapers for Israel (AllJobs, Drushim, JobMaster), Denmark (Jobindex, Jobbank, Jobnet, Jobdanmark), the EU (Arbeitnow) and remote boards (Remote OK, Remotive, We Work Remotely). Duplicates are dropped across runs, and `rank` scores the batch best-first. [Add your own portal](docs/customization.md). |
+| **Find roles** | Portal scrapers for Israel (AllJobs, Drushim, JobMaster), the EU (Arbeitnow) and remote boards (Remote OK, Remotive, We Work Remotely). Duplicates are dropped across runs, and `rank` scores the batch best-first. [Add your own portal](docs/customization.md). |
 | **Assess fit** | A 0–100 score across skills, experience, sector, location and language. Gaps are listed, unknowns score neutral and say so, and eligibility (remote work and office-day limits from your preferences) is reported separately from fit. |
 | **Write** | Market-aware CV and cover-letter drafting against an evidence contract. Portfolio projects are matched to the role by domain, so a device-management project does not land on a machine-learning CV. |
 | **Ship** | Typst templates on a shared design system, convention-named output (`<Name>_<Company>_<Role>_CV.pdf`), and the four-part gate: page count, ATS text layer, raster layout and naming. |

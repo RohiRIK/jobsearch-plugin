@@ -2,7 +2,7 @@
  * Per-section CV rubrics (AUDIT.md §4.2, F3-F7, F10).
  *
  * The writer prompt used to give lengths, not purposes ("Write a 40-65 word CV
- * summary"), and the only section guidance lived in a LaTeX-era guide that
+ * summary"), and the only section guidance lived in an older guide that
  * asked for "Reduced processing time by X%". These rubrics say what each
  * section is for, what it must contain and what fails it. They are injected
  * into the writer prompt verbatim; `job-search/skills/cv/SectionRubrics.md` is
@@ -92,12 +92,6 @@ export const SECTION_RUBRICS: readonly SectionRubric[] = [
     fails: ["disclosure notes in the copy (\"unrelated to ...\")", "a feature list with no problem", "a personal project placed under a role"],
   },
 ];
-
-export function rubricFor(section: RubricSection): SectionRubric {
-  const rubric = SECTION_RUBRICS.find((entry) => entry.section === section);
-  if (!rubric) throw new Error(`No rubric for ${section}`);
-  return rubric;
-}
 
 /** Plain-text rubric block for the writer prompt. */
 export function rubricPromptBlock(): string {

@@ -44,6 +44,7 @@ bun run scripts/profile/sync-claude.ts
 - Blog RSS detection tries `/feed`, `/rss`, `/atom.xml` — if none found, falls back to HTML `<article>` extraction (best-effort)
 - CV parser handles moderncv `\cventry` format — other LaTeX formats may need adapter code
 - Placeholder tokens (`[YOUR_NAME]`) in LaTeX files are automatically excluded from parsed output
+- Merge keeps the existing profile: it only fills empty fields and adds new roles, degrees and skills. Show the user its `added` and `kept` lists; `kept` names fields where a source disagrees. Never pass `--replace` without explicit approval: it drops projects, certifications and preferences
 - Merge deduplicates by title+company (experience) and degree+institution (education)
 - Re-running any fetcher overwrites its staging file (idempotent)
 
@@ -59,7 +60,7 @@ User: "Build my profile from GitHub"
 
 **Example 2: Parse existing CV**
 ```
-User: "Parse my CV at assets/cv/main_example.tex"
+User: "Parse my CV at ~/Documents/my-cv.tex"
 → ParseCv extracts identity, experience, education, skills → <workspace>/data/staging/cv.json
 → User runs merge to incorporate into profile
 ```

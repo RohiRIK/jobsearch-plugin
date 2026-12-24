@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // @bun
-import{parseArgs}from"util";var UA="Mozilla/5.0 (compatible; job-search-workspace/1.0; personal use)";async function fetchWithRetry(url,extra={}){let lastErr;for(let attempt=0;attempt<2;attempt++){try{let res=await fetch(url,{...extra,headers:{"user-agent":UA,...extra.headers??{}},signal:AbortSignal.timeout(15000)});if(res.ok||res.status<500&&res.status!==429)return res;lastErr=Error(`HTTP ${res.status}`)}catch(e){lastErr=e}if(attempt===0)await new Promise((r)=>setTimeout(r,800))}throw lastErr instanceof Error?lastErr:Error(String(lastErr))}var API="https://remoteok.com/api",HELP=`remoteok-cli \u2014 search Remote OK (remote/US-heavy) via its public JSON API.
+import{parseArgs}from"util";var UA="Mozilla/5.0 (compatible; job-search-workspace/1.0; personal use)";async function fetchWithRetry(url,extra={}){let lastErr;for(let attempt=0;attempt<2;attempt++){try{let res=await fetch(url,{...extra,headers:{"user-agent":UA,...extra.headers??{}},signal:AbortSignal.timeout(15e3)});if(res.ok||res.status<500&&res.status!==429)return res;lastErr=Error(`HTTP ${res.status}`)}catch(e){lastErr=e}if(attempt===0)await new Promise((r)=>setTimeout(r,800))}throw lastErr instanceof Error?lastErr:Error(String(lastErr))}var API="https://remoteok.com/api",HELP=`remoteok-cli \u2014 search Remote OK (remote/US-heavy) via its public JSON API.
 
 USAGE
   bun run src/cli.ts search -q <text> [--limit N] [--format json]

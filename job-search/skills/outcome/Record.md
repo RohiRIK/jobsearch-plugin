@@ -2,9 +2,9 @@
 
 # /outcome - Record the Result of an Application
 
-You are recording what happened to a job application: progress updates (interview invitations, stages completed, offers) and final resolutions (hired, rejected, no response). The data lands in two places the framework already reads but nothing systematically writes:
+You are recording what happened to a job application: progress updates (interview invitations, stages completed, offers) and final resolutions (hired, rejected, no response). The data lands in two places:
 
-- `job_search_tracker.csv` — the status column that `/scrape` and `/rank` use for dedup and exclusion
+- the application tracker (`<workspace>/data/tracker.db`, only through `jobsearch`) — the status that `/scrape` and `/rank` use for dedup and exclusion
 - `<workspace>/docs/personal/applications/<company>_<role>/` — the per-application archive (posting, submitted drafts, `outcome.md`) that `/setup` Path A mines to calibrate `04-job-evaluation.md` and surface STAR candidates
 
 `/outcome` writes the data; `/setup` interprets it. This command never edits the evaluation framework or profile files itself.
@@ -24,12 +24,9 @@ Follow these steps in order.
 
 ## Step 1: Load State and Identify the Application
 
-1. Read `job_search_tracker.csv`. If it does not exist, create it with the standard header:
-   ```
-   date,company,sector,role,role_type,channel,status,contact_person,fit_rating,notes,cv_file,cover_letter_file,source
-   ```
-2. **With an argument:** match rows case-insensitively on company (and role, if given). One match → proceed. Several → list them and ask. None → the application was made outside the workflow; collect company, role, date applied, channel, and posting URL from the user and add a tracker row.
-3. **Without an argument:** list all rows whose status is not final (not hired / rejected / no response / withdrawn / offer declined) as a numbered table (company, role, date applied, current status) and ask which to update. If every row is resolved, say so and stop.
+1. Run `jobsearch tracker-list --verbose --limit 500`.
+2. **With an argument:** match rows case-insensitively on company (and role, if given). One match → proceed. Several → list them and ask. None → the application was made outside the workflow; collect company, role, date applied, channel, and posting URL from the user and, once they confirm, run `jobsearch tracker-add … --yes` (`--dry-run` shows the row first).
+3. **Without an argument:** list all rows whose status is not final (not `rejected`, `withdrawn` or `no_response`) as a numbered table (company, role, date applied, current status) and ask which to update. If every row is resolved, say so and stop.
 4. Derive the archive folder name: `<workspace>/docs/personal/applications/<company>_<role>/` - lowercase, underscores for spaces (the convention documented in `<workspace>/docs/personal/README.md`). Check whether the folder and an `outcome.md` already exist - if so, you are updating, not creating.
 
 ---
@@ -60,7 +57,7 @@ Also collect, without interrogating - one or two open questions are enough:
 
 Create or update `<workspace>/docs/personal/applications/<company>_<role>/`. All content here is personal data - the folder is already gitignored (`<workspace>/docs/personal/applications/**`), so nothing needs redacting.
 
-1. **`cv_draft.tex` and `cover_letter.tex`** - copy (never move) the submitted files. Locate them via the tracker row's `cv_file`/`cover_letter_file` columns; if those are empty, look for `assets/cv/main_<company>.tex` and `assets/cover_letters/cover_<company>_*.tex`. If a file already exists in the archive, leave it - the archived version is what was actually submitted. If no draft files exist (application made outside `/apply`), skip with a note.
+1. **The submitted CV and cover letter** - copy (never move) source and PDF, as `cv_draft.<ext>` and `cover_letter.<ext>`. Locate them via the tracker row's `cv_file`/`cover_letter_file`; if those are empty, look in `<workspace>/assets/applications/<Company>/<date>/`, then for the older `assets/cv/main_<company>.tex` and `assets/cover_letters/cover_<company>_*.tex`. If a file already exists in the archive, leave it - the archived version is what was actually submitted. If no draft files exist (application made outside `/apply`), skip with a note.
 2. **`job_posting.md`** - if it already exists, leave it. Otherwise try WebFetch on the tracker row's `source` URL and save the posting text. If the URL is dead (postings expire fast - this is exactly why the archive matters), ask the user to paste the posting, or write a stub noting the posting is unavailable. Source the posting from the user or the web — not from memory.
 3. **`outcome.md`** - write or update it in exactly the format documented in `<workspace>/docs/personal/README.md`, so `/setup` Path A parses it without special cases:
 
@@ -89,7 +86,23 @@ Update rules: tick stage checkboxes as they are reached (add the date in parenth
 
 ## Step 4: Update the Tracker
 
-Update the matched row's `status` column (e.g. `applied` → `interview` → `offer` → `hired` / `rejected` / `no response` / `offer declined` / `withdrawn`) and append a short dated note to the `notes` column. Never restructure the CSV, reorder rows, or touch other rows.
+After the user confirms, with the `id` from Step 1:
+
+```bash
+jobsearch tracker-status --id <id> --status <status> --note "<what happened>" --yes
+jobsearch run outcome set <id> --status <status> --reason "<reason, if rejected>"
+```
+
+The first updates the tracker, the second feeds outcome analysis. The tracker has fewer statuses than `outcome.md`, so put the exact result in the note:
+
+| What happened | Tracker status |
+|---|---|
+| applied, nothing yet | `applied` |
+| interview scheduled or completed | `interviewing` |
+| offer received, or `hired` | `offered` |
+| `offer_declined`, or the candidate withdrew | `withdrawn` |
+| `rejected` | `rejected` |
+| `no_response`, or `interview_only` | `no_response` |
 
 ---
 
@@ -110,7 +123,7 @@ Summarize what was recorded:
 > **Outcome recorded for <Role> at <Company>.**
 >
 > - `<workspace>/docs/personal/applications/<company>_<role>/outcome.md` - status: <status>, <what changed>
-> - Archived: <which of cv_draft.tex / cover_letter.tex / job_posting.md were copied or fetched, and which were skipped and why>
+> - Archived: <which of the CV, cover letter and job_posting.md were copied or fetched, and which were skipped and why>
 > - Tracker: status → <new status>
 >
 > [Calibration suggestion from Step 5, if triggered]
@@ -122,5 +135,5 @@ Summarize what was recorded:
 1. **Write data, don't interpret it.** The archive and tracker are the outputs; calibration belongs to `/setup`. This command never edits profile or framework files.
 2. **The archived version is the submitted version.** Existing files in the application folder are never overwritten by fresher drafts.
 3. **Never fabricate.** A dead posting URL gets a user-pasted copy or an explicit "unavailable" stub, not a reconstruction. Feedback is recorded as the user reports it.
-4. **Stay schema-compatible.** `outcome.md` follows the format in `<workspace>/docs/personal/README.md` exactly (`in_progress` is the one addition, for open applications); the tracker keeps its columns.
+4. **Stay schema-compatible.** `outcome.md` follows the format in `<workspace>/docs/personal/README.md` exactly (`in_progress` is the one addition, for open applications); the tracker is written only through `jobsearch`.
 5. **Idempotent updates.** Re-running on the same application appends new stages and notes; it never duplicates folders, rows, or history.

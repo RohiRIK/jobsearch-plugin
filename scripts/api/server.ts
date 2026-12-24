@@ -3,7 +3,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getTracker } from "../../src/tracker.js";
-import { JobApplicationCreate, SeenJobsFile, generateApplicationId, ApplicationStatus } from "../../src/schemas.js";
+import { JobApplicationCreate, SeenJobsFile, ApplicationStatus } from "../../src/schemas.js";
 import { Profile, ReasoningLog } from "../../src/profile-schemas.js";
 import { buildDashboard } from "../dashboard.js";
 import { summarizeText } from "../jobs/summarize.js";
@@ -35,7 +35,8 @@ ENDPOINTS
 
 SECURITY
   Binds to 127.0.0.1 only. Set API_KEY in .env to additionally require
-  an "x-api-key" header on /api/* routes.
+  an "x-api-key" header on /api/* routes. Without a key, requests from other
+  web pages or for another host name are refused (allow one with ALLOWED_HOSTS).
 
 OUTPUT
   JSON responses; errors as { error, code } with 4xx/5xx status.
@@ -54,6 +55,23 @@ function keyMatches(provided: string | null, required: string): boolean {
   const a = createHash("sha256").update(provided).digest();
   const b = createHash("sha256").update(required).digest();
   return timingSafeEqual(a, b);
+}
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * Binding to loopback does not stop a web page the user has open: it can post
+ * to localhost, or rebind its own domain to 127.0.0.1 and read the replies.
+ * Without an API key, only requests addressed to this server and coming from
+ * its own dashboard (or a non-browser client) are served.
+ */
+function foreignRequest(req: Request): string | null {
+  const allowed = [...LOCAL_HOSTS, ...(process.env.ALLOWED_HOSTS ?? "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean)];
+  const host = req.headers.get("host") ?? new URL(req.url).host;
+  if (!allowed.includes(host.toLowerCase().replace(/:\d+$/, ""))) return `host ${host}`;
+  const origin = req.headers.get("origin");
+  if (origin !== null && origin.toLowerCase().replace(/^https?:\/\//, "") !== host.toLowerCase()) return `origin ${origin}`;
+  return null;
 }
 
 function readJsonFile(path: string): unknown | null {
@@ -89,6 +107,8 @@ export async function handleRequest(req: Request): Promise<Response> {
     if (requiredKey && !keyMatches(req.headers.get("x-api-key"), requiredKey)) {
       return json({ error: "Missing or invalid x-api-key header", code: "UNAUTHORIZED" }, 401);
     }
+    const foreign = requiredKey ? null : foreignRequest(req);
+    if (foreign) return json({ error: `Refused ${foreign}. Set API_KEY, or add the host to ALLOWED_HOSTS`, code: "FORBIDDEN_ORIGIN" }, 403);
   }
 
   if (path === "/" || path === "/index.html") {
@@ -130,10 +150,11 @@ export async function handleRequest(req: Request): Promise<Response> {
     } catch {
       return json({ error: "Invalid JSON body", code: "BAD_JSON" }, 400);
     }
-    const withId = { id: generateApplicationId((body as Record<string, unknown>)?.company as string ?? "unknown"), date: new Date().toISOString().slice(0, 10), status: "planning", ...(body as Record<string, unknown>) };
+    const withId = { date: new Date().toISOString().slice(0, 10), status: "planning", ...(body as Record<string, unknown>) };
     const parsed = JobApplicationCreate.safeParse(withId);
     if (!parsed.success) return json({ error: "Validation failed", details: parsed.error.issues, code: "VALIDATION" }, 400);
-    return json(getTracker().insert(parsed.data), 201);
+    const { application, created } = getTracker().add(parsed.data);
+    return created ? json(application, 201) : json({ error: `Already tracked as ${application.id}`, code: "DUPLICATE", application }, 409);
   }
 
   const patchMatch = path.match(/^\/api\/applications\/([^/]+)$/);
