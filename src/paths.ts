@@ -49,12 +49,6 @@ export function workspaceRoot(env: NodeJS.ProcessEnv = process.env, code: string
   return join(xdg, "job-search");
 }
 
-/** Throwaway, rebuildable state (triage cache). Safe to lose. */
-export function cacheRoot(env: NodeJS.ProcessEnv = process.env, workspace: string = workspaceRoot(env)): string {
-  if (env.JOB_SEARCH_CACHE) return resolve(env.JOB_SEARCH_CACHE);
-  return join(workspace, "data", "cache");
-}
-
 /**
  * Executables installed by `jobsearch tools-install`. They live with the
  * workspace, not the plugin, so an upgrade or uninstall keeps them, and

@@ -104,7 +104,7 @@ describe("application link policy", () => {
     const cvSource = readFileSync(cv!, "utf-8");
     expect(cvSource).toContain("https://example.com/delivery-pipeline");
     const clSource = readFileSync(cl!, "utf-8");
-    expect(clSource).toContain("https://portfolio.example.com"); // website present by default
+    expect(clSource).toContain("https://alex.example.com"); // website present by default
   });
 
   test("--project-links off suppresses the project URL in the generated Typst", async () => {
@@ -157,7 +157,7 @@ describe("application link policy", () => {
     const { cv } = findSources(join(home, "assets"));
     const cvSource = readFileSync(cv!, "utf-8");
     expect(cvSource).toContain("https://linkedin.com/in/alex");
-    expect(cvSource).not.toContain("https://portfolio.example.com");
+    expect(cvSource).not.toContain("https://alex.example.com");
   });
 
   test("rendering never mutates the original profile", async () => {

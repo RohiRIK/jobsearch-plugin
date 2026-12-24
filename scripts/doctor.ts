@@ -21,8 +21,6 @@ interface ToolCheck {
 const TOOLS: ToolCheck[] = [
   { name: "bun", required: true, unlocks: "everything (runtime + package manager)", installHint: "curl -fsSL https://bun.sh/install | bash" },
   { name: "typst", required: false, unlocks: "Typst CV/cover compilation (bunx typst is the fallback)", installHint: "cargo install typst-cli — or rely on the bundled bunx typst" },
-  { name: "lualatex", required: false, unlocks: "LaTeX CV compilation", installHint: "install TeX Live / MiKTeX" },
-  { name: "xelatex", required: false, unlocks: "LaTeX cover-letter compilation (cover.cls needs fontspec)", installHint: "install TeX Live / MiKTeX" },
   { name: "pdftotext", required: false, unlocks: "ATS text-layer verification in reevaluate / verify-ats", installHint: "brew install poppler · apt install poppler-utils" },
   { name: "pdfinfo", required: false, unlocks: "accurate PDF page counts (falls back to a raw scan)", installHint: "brew install poppler · apt install poppler-utils" },
 ];

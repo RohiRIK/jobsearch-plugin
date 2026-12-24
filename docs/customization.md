@@ -55,8 +55,6 @@ This re-runs the search configuration interview: which roles to target, which sk
 | Classic | Corporate, government, and traditional sectors |
 | Modern | Technology companies and mid-size organizations |
 
-Additionally, a **LaTeX CV template** using [moderncv](https://ctan.org/pkg/moderncv) (banking style) is available under `cv/`, and a **LaTeX cover letter class** (`cover.cls`) with Lato/Raleway fonts under `cover_letters/`.
-
 ### Template Intelligence Engine
 
 The `pipeline:full` command automatically scores every template against each posting using the **template intelligence engine** (`tools/match/template-engine.ts`). Scoring factors:
@@ -76,23 +74,9 @@ Each template receives a weighted score with per-factor rationale, a confidence 
 /add-template
 ```
 
-Point it at your `.tex` or `.typ` file (plus any `.cls`/`.sty` files or bundled fonts). The command:
-1. Interviews you for template instructions (compile engine, fonts, style rules, page limit)
-2. Stores everything under `templates/`
-3. Runs a mandatory test compile
-4. Activates the template so `/apply` drafts from it
+Point it at your `.typ` file, or describe the design. The command picks the smallest change (a new CV layout, a cover template or a full CV template), stores it under `templates/`, and compiles it before calling it done. Select it with `--layout`, `--cl-template` or `--cv-template` on `jobsearch render`. It needs a source checkout. LaTeX templates are not supported.
 
-Templates are stored with `[PLACEHOLDER]` tokens instead of personal data, so they're safe to commit and share.
-
-**Managing templates:**
-
-```bash
-/add-template --list          # Show registered templates
-/add-template --use <name>    # Switch active template
-/add-template --use default   # Revert to stock templates
-```
-
-Manual route: update the guidance in `05-cv-templates.md` and `06-cover-letter-templates.md` directly.
+`/add-template --list` shows what is registered. The wording guides are `05-cv-templates.md` and `06-cover-letter-templates.md`.
 
 ---
 
@@ -107,10 +91,10 @@ The framework ships with 8 job portal integrations:
 | AllJobs | Israel | `.agents/skills/alljobs-search/` |
 | Drushim | Israel | `.agents/skills/drushim-search/` |
 | JobMaster | Israel | `.agents/skills/jobmaster-search/` |
-| Jobbank | Denmark | `.agents/skills/jobbank-search/` |
-| Jobdanmark | Denmark | `.agents/skills/jobdanmark-search/` |
-| Jobindex | Denmark | `.agents/skills/jobindex-search/` |
-| Jobnet | Denmark | `.agents/skills/jobnet-search/` |
+| Arbeitnow | EU | `.agents/skills/arbeitnow-search/` |
+| Remote OK | Remote | `.agents/skills/remoteok-search/` |
+| Remotive | Remote | `.agents/skills/remotive-search/` |
+| We Work Remotely | Remote | `.agents/skills/wwr-search/` |
 
 Each skill follows a standardized contract: `search` and `detail` commands, JSON/table/plain output to stdout, structured errors to stderr.
 

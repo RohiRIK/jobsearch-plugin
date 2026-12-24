@@ -33,7 +33,7 @@ bunx tsc --noEmit                 # strict-mode typecheck — CI gate
 bun test tests/                   # full suite — CI gate
 bun test tests/tracker.test.ts    # single file
 bun test tests/ -t "score"        # single test by name
-bun run doctor                    # environment check (typst/lualatex/pdftotext presence)
+bun run doctor                    # environment check (typst/pdftotext presence)
 ```
 
 Document build & gating (the shipping gate must pass before a submission-ready document is shown to the user; `--allow-missing-ats` produces an explicitly non-shipping local pilot only):
@@ -42,7 +42,7 @@ Document build & gating (the shipping gate must pass before a submission-ready d
 bun run naming show "<Company>" "<Role>"    # exact output paths for an application
 bun run naming check                        # audit existing filenames
 bun run reevaluate --company X --role Y     # THE gate: always compile current imports + page count + raster layout + ATS + naming
-bun run build <file.typ|tex>                # single doc; engine auto-detected
+bun run build <file.typ>                    # single doc
 bun run build:all                           # every source under the configured dirs
 ```
 
@@ -66,7 +66,7 @@ bun run interview-prep --job job.txt
 bun run dashboard / followup pending / alerts list / market / trajectory
 bun run pipeline:full --job job.txt         # orchestrated; --resume via data/pipeline-state.json
 bun run api                                 # REST + dashboard on 127.0.0.1:8317
-bun run jobsearch mcp                       # generated MCP server over stdio (bun run mcp = previous server, one release)
+bun run jobsearch mcp                       # generated MCP server over stdio
 ```
 
 ## Architecture
@@ -75,7 +75,7 @@ bun run jobsearch mcp                       # generated MCP server over stdio (b
 
 **`src/naming.ts` is the single source of truth for where documents live.** Every producer (build CLI, cover-letter generator, reevaluate gate, MCP write tools) resolves paths through `buildOutputPath` / `buildSourcePath` / `applicationDir` rather than joining strings. Convention: `assets/applications/<Company>/<YYYY-MM-DD>/<Name>_<Company>_<Role>_<CV|CL>.<ext>`, driven by `data/config.json` (`name`, `sourceExt`, separators). `assets/cv/` and `assets/cover_letters/` are legacy flat dirs kept readable for pre-migration files. Changing naming means changing this module, not the callers.
 
-**Engine detection is by file content, not flags** (`scripts/build/cli.ts:detectEngine`): `.typ` → typst; `.tex` containing `moderncv` → lualatex; other `.tex` → xelatex. `sourceExt` in `data/config.json` is currently `typ`, but the `/apply` slash-command workflow still drafts LaTeX — both paths are live and both must keep working.
+**Typst is the only document engine.** `scripts/build/cli.ts` compiles `.typ` and refuses anything else. `scripts/profile/parse-cv.ts` still reads an old LaTeX CV as profile input; nothing writes one.
 
 **External binaries are resolved through `src/resolve-bin.ts`, never `Bun.which` alone.** Snap-packaged Bun on Ubuntu spawns with a stripped PATH, so `typst`/`pdftotext`/`pdfinfo` are invisible; `resolveBin` probes standard install dirs and `augmentedPath()` patches child-process PATH. Any new subprocess call must use these.
 
@@ -105,7 +105,7 @@ bun run jobsearch mcp                       # generated MCP server over stdio (b
 
 **`src/paths.ts` decides where things live.** `CODE_ROOT` (templates, tools) is the checkout or the installed plugin; `WORKSPACE` (personal data, same `data/` + `assets/` layout as a checkout) is `JOB_SEARCH_HOME`, else the checkout, else `~/.local/share/job-search` — never a host's plugin-data dir, which Claude Code deletes on uninstall. No other module may do `import.meta.dir` path math (`tests/paths.test.ts`); a bundled build moves the code and relative math then points at directories that silently do not exist.
 
-**Agent surfaces.** `jobsearch mcp` (registered by the plugin, and by `opencode.json` in this repo) serves seven tools generated from the command table — writes only through `jobsearch_write` with `confirm: true` — plus the `tailor_application` prompt; the previous `scripts/mcp/server.ts` stays available as `bun run mcp` for one release; `scripts/api/server.ts` exposes 9 REST endpoints plus the dashboard, with timing-safe `API_KEY` comparison and 127.0.0.1 binding. Both are read-mostly: the only writes are `add_application` and `update_application_status`, each requiring a literal `confirm: true` in the schema.
+**Agent surfaces.** `jobsearch mcp` (registered by the plugin, and by `opencode.json` in this repo) serves seven tools generated from the command table — writes only through `jobsearch_write` with `confirm: true` — plus the `tailor_application` prompt; `scripts/api/server.ts` exposes 9 REST endpoints plus the dashboard, with timing-safe `API_KEY` comparison and 127.0.0.1 binding. Both are read-mostly: REST writes only by adding an application or changing its status, and MCP writes only through `jobsearch_write`; each requires a literal `confirm: true`.
 
 ## Hard rules
 
@@ -130,7 +130,7 @@ bun run jobsearch mcp                       # generated MCP server over stdio (b
 
 Re-read the generated file and verify **all** of the following before presenting. Report results as a pass/fail checklist.
 
-**Machine gate first:** for a submission-ready document, `bun run reevaluate --company "<Company>" --role "<Role>"` must exit 0 with every gate passing. `--allow-missing-ats` is allowed only for an explicitly non-shipping local pilot; report ATS as unverified and never treat that output as ready to submit.
+**Machine gate first:** for a submission-ready document, `bun run reevaluate --company "<Company>" --role "<Role>"` must exit 0 with every gate passing. It must also report `submissionReady: true`, which needs an unedited source from `render`, a passing critique and the user's own approval (`jobsearch approve --yes`, only after they confirmed every statement in the `_CLAIMS.md` sheet). `--allow-missing-ats` is allowed only for an explicitly non-shipping local pilot; report ATS as unverified and never treat that output as ready to submit.
 
 ### Factual accuracy
 - [ ] All claims match the actual profile — no fabricated skills, experience, or achievements
@@ -155,8 +155,6 @@ Both documents MUST be compiled and visually inspected after the final `reevalua
 - [ ] No orphaned entry titles, raw Typst markup, overlap, clipping, or broken wrapping in the final rasterized pages
 - [ ] Header retains literal email/phone/location and compact visible LinkedIn/Website labels when those profile URLs exist
 - [ ] Languages are rendered from `identity.languages` without invented proficiency levels
-- [ ] LaTeX path only: CV compiled with **lualatex** (pdflatex fails on modern MiKTeX with fontawesome5 font-expansion errors), cover letter with **xelatex** (cover.cls needs fontspec)
-- [ ] LaTeX path only: **cover letter bullet font matches body font** — `\lettercontent{}` must not wrap `\begin{itemize}` (its trailing `\\` errors on `\end{itemize}`, and moving itemize outside loses Raleway). Close `\lettercontent{}`, then `{\raggedright\fontspec[Path = OpenFonts/fonts/raleway/]{Raleway-Medium}\fontsize{11pt}{13pt}\selectfont \begin{itemize}...\end{itemize}\par}`
 
 ### ATS & keyword verification (CV)
 ATS parsers read the PDF's embedded text layer, not the rendered page. Extract with `pdftotext -layout`; without Poppler this is a hard shipping blocker, not a visual substitute.

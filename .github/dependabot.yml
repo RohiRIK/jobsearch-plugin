@@ -4,17 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # The lockfiles are bun.lock; the npm ecosystem cannot update them.
   - package-ecosystem: bun
     directories:
-      - "/"
-      - "/.agents/skills/alljobs-search/cli"
-      - "/.agents/skills/drushim-search/cli"
-      - "/.agents/skills/jobbank-search/cli"
-      - "/.agents/skills/jobdanmark-search/cli"
-      - "/.agents/skills/jobindex-search/cli"
-      - "/.agents/skills/jobmaster-search/cli"
-      - "/.agents/skills/jobnet-search/cli"
-      - "/.agents/skills/salary-search/cli"
+      - /
+      - /.agents/skills/*/cli
     schedule:
       interval: weekly
   - package-ecosystem: docker

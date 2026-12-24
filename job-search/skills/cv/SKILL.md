@@ -128,14 +128,15 @@ The binding rules, which the reviewer enforces mechanically:
 jobsearch review --draft draft.json --job <workspace>/data/jd/<company>.txt
 jobsearch review --draft draft.json --job <workspace>/data/jd/<company>.txt --critique critique.json --round <n>
 jobsearch render --draft draft.json --job <workspace>/data/jd/<company>.txt --critique critique.json --round <n> --layout <chosen-id> --compile --yes
+jobsearch approve --company "<Company>" --role "<Role>" --yes   # only after the user confirmed every claim
 jobsearch gate --company "<Company>" --role "<Role>"
 ```
 
 `review` validates schema, evidence references, unsupported numbers and style.
 Its output always carries `critique` with `required: true`: run the rubric
-critic before render. This is a workflow rule, not a gate: `render` without
-`--critique` does not run or check the critic (`critique.enforcedByRender` is
-`false`). Pass the same `--critique critique.json --round <n>` to `render`, as
+critic before render. `render` without `--critique` writes a preview only
+(`critique.enforcedByRender` is `false`): the gate's `critic` check stays open and
+the document is never `submissionReady` (`enforcedByGate` is `true`). Pass the same `--critique critique.json --round <n>` to `render`, as
 above, and it writes nothing unless `critique.next.action` is `ship`. A critique
 must echo `critique.draftDigest` (a hash of the draft and the brief it was
 reviewed against), so a critique of another or an older draft, or of another
@@ -169,8 +170,19 @@ reports which fit. Show the user that list; change `--layout` only on their choi
 gates and fix hints only; `--verbose` for all) always recompiles current Typst imports, then gates the selected market's CV page budget (cover letter = 1),
 192-PPI raster layout safety, page density, ATS text layer, and naming. Pass the detected or forced market code.
 
+**The user approves the claims, not you.** `render` also writes
+`<Name>_<Company>_<Role>_CLAIMS.md`: every statement with the profile lines it rests on
+and any review warning. Show the user the PDFs and that sheet, name the statements
+with a ⚠, and ask whether each one is true. Run `jobsearch approve --yes` only after
+an explicit yes about these documents; a general "go ahead" from earlier is not one.
+If a statement is wrong, change the draft and render again: a new render always
+starts unapproved.
+
 **A submission-ready document requires every gate to pass (`jobsearch gate` exits 0 and reports `submissionReady: true`).** It
-prints fix hints; iterate until green. `--allow-missing-ats` is an explicitly
+prints fix hints; iterate until green. Never edit a rendered `.typ`: the `review`
+gate fails on any change since render, because the new text was not reviewed. Change
+the draft JSON, review it and render again. A document that did not come from
+`render` (the heuristic cover letter, a hand-written `.typ`) can pass but is never `submissionReady`. `--allow-missing-ats` is an explicitly
 non-shipping local-pilot exception: report ATS as unverified and do not submit.
 
 Note `--company/--role` resolves to *today's* folder. To gate an older
@@ -214,7 +226,7 @@ a tracker entry or submit.
 | `FailurePatterns.md` | Critique: the failure signatures the rubric critic names, and which review codes back them |
 | `<assistant>/03-writing-style.md` | Drafting either document |
 | `<assistant>/04-job-evaluation.md` | Scoring dimensions beyond the machine score |
-| `<assistant>/05-cv-templates.md`, `<assistant>/06-cover-letter-templates.md` | Legacy LaTeX path and relevance-weighted cutting |
+| `<assistant>/05-cv-templates.md`, `<assistant>/06-cover-letter-templates.md` | Profile statements, relevance-weighted cutting, letter checklist |
 | `<assistant>/07-interview-prep.md` | Interview prep after an application |
 | `EvidenceGroundedPilot.md` | Source ledger, pilot selection, visual QA |
 | `DocumentPreservation.md` | Revisions, approved typography, no silent content cuts, link policy, portfolio PDF |

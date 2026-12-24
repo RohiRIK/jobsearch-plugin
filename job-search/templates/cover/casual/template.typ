@@ -20,22 +20,28 @@
   closing: "Best,",
   signature: "",
   photo: "",
+  // Document language code; "he" prints right to left with Hebrew labels.
+  lang: "en",
+  is-rtl: false,
 ) = {
   return (it) => {
+    let labels = labels-for(lang)
     set page(paper: "a4", margin: (x: 2cm, y: 1.8cm))
     set text(font: body-font, size: 11pt, fill: body-color)
+    set text(lang: lang)
+    set text(dir: rtl) if is-rtl
     set par(leading: 0.5em, justify: false)
 
     // ─── Header ───────────────────────────────────────────────────────────
     grid(
       columns: (1fr, auto),
       gutter: 8pt,
-      align(left, {
+      align(start, {
         text(size: 28pt, weight: "bold", fill: accent)[#name]
         v(4pt)
         let items = ()
-        if email != "" { items.push(email) }
-        if phone != "" { items.push(phone) }
+        if email != "" { items.push(if is-rtl { ltr-isolate(email) } else { email }) }
+        if phone != "" { items.push(if is-rtl { ltr-isolate(phone) } else { phone }) }
         if linkedin != "" { items.push(link(linkedin)[#underline[LinkedIn]]) }
         if website != "" { items.push(link(website)[#underline[Website]]) }
         if github != "" { items.push(link(github)[GitHub]) }
@@ -45,7 +51,7 @@
           text(size: 9pt, fill: meta)[#date]
         }
       }),
-      align(right, {
+      align(end, {
         if photo != "" {
           circle(
             image(photo, width: 3cm, height: 3cm, fit: "cover"),
@@ -64,10 +70,10 @@
 
     // ─── Recipient ─────────────────────────────────────────────────────────
     if recipient != "" {
-      text(size: 11pt)[Hey #recipient,]
+      text(size: 11pt)[#labels.hey #recipient,]
       v(8pt)
     } else {
-      text(size: 11pt)[Hey there,]
+      text(size: 11pt)[#labels.hey-there]
       v(8pt)
     }
 

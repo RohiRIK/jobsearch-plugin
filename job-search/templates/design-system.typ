@@ -24,7 +24,28 @@
 #let leading-body = 0.55em
 #let indent-bullet = 12pt
 
-#let section-title(title, fill: accent) = {
+// ─── Document language ─────────────────────────────────────────────────────
+// Fixed words the templates print around the candidate's own text. Section
+// keys stay English: they are the machine-readable <cv-section> values.
+#let labels-by-lang = (
+  en: (
+    "Profile": "Profile", "Skills": "Skills", "Experience": "Experience", "Projects": "Projects",
+    "Education": "Education", "Certifications": "Certifications", "Interests": "Interests",
+    languages: "Languages:", project-link: "Project link", at: org => [at #org],
+    re: "Re:", dear: "Dear", hey: "Hey", hey-there: "Hey there,", application: "Application:",
+  ),
+  he: (
+    "Profile": "תמצית", "Skills": "כישורים", "Experience": "ניסיון תעסוקתי", "Projects": "פרויקטים",
+    "Education": "השכלה", "Certifications": "הסמכות", "Interests": "תחומי עניין",
+    languages: "שפות:", project-link: "קישור לפרויקט", at: org => [| #org],
+    re: "הנדון:", dear: "לכבוד", hey: "היי", hey-there: "היי,", application: "מועמדות:",
+  ),
+)
+#let labels-for(lang) = labels-by-lang.at(lang, default: labels-by-lang.en)
+// Contact values (email, phone, URL) read left to right inside a right-to-left line.
+#let ltr-isolate(value) = box(text(dir: ltr)[#value])
+
+#let section-title(title, fill: accent, key: none) = {
   // sticky keeps the heading attached to whatever follows. Without it a section
   // title lands at the foot of a page with its first entry overleaf, which is
   // the orphan the verification checklist forbids and the page-count gate
@@ -35,7 +56,7 @@
   // the stickiness.
   block(breakable: false, sticky: true, above: gap-section, below: 4pt, {
     // The label lets tests read section order with `typst query`, without Poppler.
-    [#metadata(title) <cv-section>]
+    [#metadata(if key == none { title } else { key }) <cv-section>]
     text(size: size-section, weight: "bold", fill: fill)[#title]
     v(2pt)
     line(length: 100%, stroke: 0.4pt + fill)
@@ -53,6 +74,7 @@
   // works on Typst 0.12+; this keeps the heading with its entry on any version.
   lead: none,
   marker: "•",
+  at: org => [at #org],
 ) = {
   let bullet-row(item) = {
     [#metadata(item) <cv-entry-item>]
@@ -78,14 +100,14 @@
         #text(weight: "bold", size: size-entry)[#title]
         #if organization != "" [
           #h(4pt)
-          #text(weight: "regular", size: size-body)[at #organization]
+          #text(weight: "regular", size: size-body)[#at(organization)]
         ]
         #if location != "" [
           #linebreak()
           #text(size: size-meta, fill: meta)[#location]
         ]
       ],
-      align(right)[
+      align(end)[
         #text(size: size-meta, fill: meta)[#date]
       ],
     )

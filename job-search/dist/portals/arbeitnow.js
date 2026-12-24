@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // @bun
-import{parseArgs}from"util";var UA="Mozilla/5.0 (compatible; job-search-workspace/1.0; personal use)";async function fetchWithRetry(url,extra={}){let lastErr;for(let attempt=0;attempt<2;attempt++){try{let res=await fetch(url,{...extra,headers:{"user-agent":UA,...extra.headers??{}},signal:AbortSignal.timeout(15000)});if(res.ok||res.status<500&&res.status!==429)return res;lastErr=Error(`HTTP ${res.status}`)}catch(e){lastErr=e}if(attempt===0)await new Promise((r)=>setTimeout(r,800))}throw lastErr instanceof Error?lastErr:Error(String(lastErr))}var API="https://www.arbeitnow.com/api/job-board-api",MAX_PAGES=3,HELP=`arbeitnow-cli \u2014 search Arbeitnow (EU/Germany-heavy job board) via its public API.
+import{parseArgs}from"util";var UA="Mozilla/5.0 (compatible; job-search-workspace/1.0; personal use)";async function fetchWithRetry(url,extra={}){let lastErr;for(let attempt=0;attempt<2;attempt++){try{let res=await fetch(url,{...extra,headers:{"user-agent":UA,...extra.headers??{}},signal:AbortSignal.timeout(15e3)});if(res.ok||res.status<500&&res.status!==429)return res;lastErr=Error(`HTTP ${res.status}`)}catch(e){lastErr=e}if(attempt===0)await new Promise((r)=>setTimeout(r,800))}throw lastErr instanceof Error?lastErr:Error(String(lastErr))}var API="https://www.arbeitnow.com/api/job-board-api",MAX_PAGES=3,HELP=`arbeitnow-cli \u2014 search Arbeitnow (EU/Germany-heavy job board) via its public API.
 
 USAGE
   bun run src/cli.ts search -q <text> [--limit N] [--format json]

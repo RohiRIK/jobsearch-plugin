@@ -107,20 +107,32 @@ describe("profile sync safety", () => {
   });
 });
 
-describe("reevaluate accepts .tex sources", () => {
-  test("a .tex --file path is handled (reaches gates, not an extension crash)", async () => {
-    // No such file exists → the exists gate fails, but the point is that a .tex
-    // path is classified and evaluated rather than rejected on its extension.
-    const { code, stdout } = await run("scripts/reevaluate.ts", ["--file", "assets/cv/Jane-Doe_NoSuch_Role_CV.tex"]);
-    const parsed = JSON.parse(stdout);
-    expect(parsed.documents[0].docType).toBe("cv");
-    expect(parsed.documents[0].gates[0].gate).toBe("exists");
+describe("documents are Typst only", () => {
+  test("the gate refuses a .tex file by name instead of crashing or guessing", async () => {
+    const { code, stdout, stderr } = await run("scripts/reevaluate.ts", ["--file", "assets/cv/Jane-Doe_NoSuch_Role_CV.tex"]);
     expect(code).toBe(1);
+    expect(stdout).toBe("");
+    expect(JSON.parse(stderr)).toEqual({ error: "the gate reads .typ and .pdf files, not .tex", code: "BAD_ARGS" });
   });
 
-  test("a _CL.tex path classifies as a cover letter", async () => {
-    const { stdout } = await run("scripts/reevaluate.ts", ["--file", "assets/cover_letters/Jane-Doe_NoSuch_Role_CL.tex"]);
-    expect(JSON.parse(stdout).documents[0].docType).toBe("cl");
+  test("the build CLI refuses a .tex file and says why", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tex-"));
+    try {
+      const file = join(dir, "cv.tex");
+      writeFileSync(file, "\\documentclass{moderncv}");
+      const { code, stdout } = await run("scripts/build/cli.ts", ["build", file]);
+      expect(code).toBe(1);
+      expect(stdout).toContain("LaTeX is not supported");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a _CL.typ path classifies as a cover letter", async () => {
+    const { stdout } = await run("scripts/reevaluate.ts", ["--file", "assets/cover_letters/Jane-Doe_NoSuch_Role_CL.typ"]);
+    const doc = JSON.parse(stdout).documents[0];
+    expect(doc.docType).toBe("cl");
+    expect(doc.gates[0].gate).toBe("exists");
   });
 
   test("CV page gate uses the selected market budget", async () => {

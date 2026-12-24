@@ -8,7 +8,7 @@ export const applicationProfile: Profile = {
     phone: "+1 555 0100",
     location: "Remote",
     linkedin: "https://linkedin.com/in/alex",
-    blog: "https://portfolio.example.com",
+    blog: "https://alex.example.com",
     languages: ["English"],
   },
   skills: [{ category: "Automation", skills: ["Python", "Terraform"] }],

@@ -40,6 +40,8 @@
   // appended in default order rather than dropped: evidence never disappears.
   section-order: (),
   is-rtl: false,
+  // Document language code: picks the fixed labels and hyphenation.
+  lang: "en",
   layout: "modern",
 ) = {
   return (it) => {
@@ -79,13 +81,14 @@
     let effective-gap-entry = style.at("gap-entry", default: gap-entry)
     let effective-margin-x = style.at("margin-x", default: margin-x)
     let effective-margin-y = style.at("margin-y", default: 1.6cm)
-    let section = title => if style.heading == "rule" {
-      section-title(title, fill: style-accent)
+    let labels = labels-for(lang)
+    let section = key => { let title = labels.at(key); if style.heading == "rule" {
+      section-title(title, fill: style-accent, key: key)
     } else if style.heading == "airy" {
       // modern-airy: title with an underline divider and a fixed 5pt
       // divider-to-content gap, kept with the following content.
       block(breakable: false, sticky: true, above: effective-gap-section, below: 0pt, {
-        [#metadata(title) <cv-section>]
+        [#metadata(key) <cv-section>]
         stack(dir: ttb, spacing: 0pt,
           text(size: effective-section-size, weight: "bold", fill: style-accent)[#title],
           block(height: 3pt),
@@ -96,7 +99,7 @@
     } else {
       // Same keep-with-next contract as section-title; only the look differs.
       block(breakable: false, sticky: true, above: effective-gap-section, below: 4pt, {
-        [#metadata(title) <cv-section>]
+        [#metadata(key) <cv-section>]
         if style.heading == "swiss" {
           line(length: 100%, stroke: 1.4pt + style-accent)
           v(3pt)
@@ -109,15 +112,13 @@
           pad(bottom: 3pt, text(size: effective-section-size, weight: "bold", fill: style-accent)[#title])
         }
       })
-    }
+    } }
     set page(paper: "a4", margin: (x: if tight { 1.35cm } else if dense { 1.6cm } else { effective-margin-x }, y: if tight { 1.2cm } else if dense { 1.35cm } else { effective-margin-y }))
     set text(font: effective-font, size: if tight { 9pt } else if dense { 9.3pt } else { effective-body-size })
 
-    if is-rtl {
-      set text(dir: rtl, fill: body-color)
-    } else {
-      set text(fill: body-color)
-    }
+    // Not inside an `if` block: a set rule ends with the block it is in.
+    set text(fill: body-color, lang: lang)
+    set text(dir: rtl) if is-rtl
 
     set par(spacing: 5pt) if layout == "modern-airy" and sys.version >= version(0, 13, 0)
     show link: underline
@@ -139,14 +140,14 @@
       if contact.len() > 0 {
         v(5pt)
         text(size: effective-meta-size, fill: body-color)[
-          #contact.join([#h(5pt)•#h(5pt)])
+          #contact.map(value => if is-rtl { ltr-isolate(value) } else { value }).join([#h(5pt)•#h(5pt)])
         ]
       }
       if languages.len() > 0 {
         v(2pt)
         text(size: effective-meta-size, fill: effective-meta)[
           #metadata(languages.join(", ")) <cv-languages>
-          Languages: #languages.join([#h(4pt)•#h(4pt)])
+          #labels.languages #languages.join([#h(4pt)•#h(4pt)])
         ]
       }
     }
@@ -154,11 +155,11 @@
       grid(
         columns: (1fr, auto),
         gutter: 18pt,
-        align(left, header-text),
-        align(top + right, image(photo, height: if layout == "modern-airy" { 2.2cm } else { 2.8cm })),
+        align(start, header-text),
+        align(top + end, image(photo, height: if layout == "modern-airy" { 2.2cm } else { 2.8cm })),
       )
     } else {
-      align(left, header-text)
+      align(start, header-text)
     }
 
     // Each section's heading travels with its first item in one unbreakable
@@ -198,7 +199,7 @@
 
     let render-entry(date, title, organization, location, content, lead) = {
       if layout != "modern-airy" {
-        cv-entry(date: date, title: title, organization: organization, location: location, content: content, lead: lead, marker: bullet)
+        cv-entry(date: date, title: title, organization: organization, location: location, content: content, lead: lead, marker: bullet, at: labels.at("at"))
       } else {
         // modern-airy entry rendered with the variant's own effective sizes.
         block(breakable: false, above: if lead != none { effective-gap-section } else { 1.2em }, {
@@ -208,10 +209,10 @@
             gutter: 8pt,
             [
               #text(weight: "bold", size: effective-entry-size)[#title]
-              #if organization != "" [#h(4pt) #text(weight: "regular", size: effective-body-size)[at #organization]]
+              #if organization != "" [#h(4pt) #text(weight: "regular", size: effective-body-size)[#(labels.at("at"))(organization)]]
               #if location != "" [#linebreak() #text(size: effective-meta-size, fill: effective-meta)[#location]]
             ],
-            align(right)[#text(size: effective-meta-size, fill: effective-meta)[#date]],
+            align(end)[#text(size: effective-meta-size, fill: effective-meta)[#date]],
           )
           if content.len() > 0 {
             v(3pt)
@@ -263,7 +264,7 @@
           #text(weight: "bold", size: effective-entry-size)[#project.title]
           #if project.url != "" [
             #h(5pt)
-            #text(size: effective-meta-size, fill: accent)[#link(project.url)[Project link]]
+            #text(size: effective-meta-size, fill: accent)[#link(project.url)[#labels.project-link]]
           ]
         ]
         if project.description != "" {

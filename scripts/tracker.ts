@@ -109,8 +109,7 @@ try {
         console.error("Usage: tracker add --company <name> --role <role>");
         process.exit(1);
       }
-      const result = tracker.insert({
-        id: "",
+      const { application: result, created } = tracker.add({
         date: new Date().toISOString().slice(0, 10),
         company: values.company as string,
         role: values.role as string,
@@ -119,7 +118,7 @@ try {
         notes: values.notes as string | undefined,
         fit_rating: values.fit ? Number(values.fit) : undefined,
       });
-      console.log(`Added: ${result.id} — ${result.company} / ${result.role}`);
+      console.log(`${created ? "Added" : "Already tracked"}: ${result.id} — ${result.company} / ${result.role}`);
       break;
     }
 

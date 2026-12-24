@@ -30,17 +30,13 @@ ai-job-search/
 │   ├── alljobs-search/                    # 🇮🇱 AllJobs.co.il
 │   ├── drushim-search/                    # 🇮🇱 Drushim.co.il
 │   ├── jobmaster-search/                  # 🇮🇱 JobMaster.co.il
-│   ├── jobbank-search/                    # 🇩🇰 Akademikernes Jobbank
-│   ├── jobdanmark-search/                 # 🇩🇰 Jobdanmark.dk
-│   ├── jobindex-search/                   # 🇩🇰 Jobindex.dk
-│   ├── jobnet-search/                     # 🇩🇰 Jobnet.dk (government portal)
 │   ├── salary-search/                     # 💰 BYO salary data benchmarking
 │   └── job-scraper/                       # 🔄 Search orchestration
 ├── scripts/                                # TypeScript CLI toolchain
 │   ├── api/                               # REST API server + web dashboard
 │   │   ├── server.ts                      # 9 endpoints, timing-safe auth
 │   │   └── public/                        # Static dashboard files
-│   ├── build/                             # Document build CLI (Typst + LaTeX)
+│   ├── build/                             # Document build CLI (Typst)
 │   ├── generate/                          # Cover letter + email + portfolio generators
 │   │   ├── cover-letter.ts                # Heuristic draft, Typst → PDF (grouped skills)
 │   │   ├── email.ts                       # Follow-up, thank-you, withdraw, referral
@@ -53,8 +49,6 @@ ai-job-search/
 │   ├── match/                             # Scoring engines
 │   │   ├── score-job.ts                   # 0-100 fit scorer (weighted dimensions)
 │   │   └── template-engine.ts             # Multi-factor template intelligence
-│   ├── mcp/                               # MCP server
-│   │   └── server.ts                      # 13 tools, Zod-validated
 │   ├── pipeline/                          # Pipeline orchestrator
 │   │   └── cli.ts                         # 6 commands, resumable state
 │   └── profile/                           # Profile management
@@ -138,22 +132,9 @@ Portal CLIs → Raw results → Deduplication → data/seen-jobs.json
 
 ## Integration Surfaces
 
-### MCP Server (`bun run mcp`)
+### MCP Server (`jobsearch mcp`)
 
-Stdio JSON-RPC transport. 13 typed tools, Zod-validated at the boundary. Write operations gated behind an enforceable `confirm: true` schema parameter.
-
-| Tool | Kind | Description |
-|:-----|:-----|:------------|
-| `get_profile` | Read | Candidate profile JSON |
-| `list_jobs` | Read | Deduped scraped jobs (status/market filters) |
-| `list_applications` | Read | Tracker rows (status/company filters) |
-| `get_analytics` | Read | Pipeline dashboard data |
-| `pending_followups` | Read | Applications due for follow-up |
-| `score_job` | Read | 0-100 fit score with matched requirements, exact profile-skill evidence, gaps, neutral factors, and separate work-preference eligibility (`eligible`, `ineligible`, or `review`) |
-| `add_application` | **Write** | Insert tracker row (requires `confirm: true`) |
-| `update_application_status` | **Write** | Status change (requires `confirm: true`) |
-
-Plus one resource: `jobsearch://reports/latest` (latest weekly report, markdown).
+Stdio, seven tools generated from the CLI's command table. Writes go through `jobsearch_write`, which requires `confirm: true`. Tools, resource and prompt are listed in [AGENTS-INTEGRATION.md](AGENTS-INTEGRATION.md).
 
 ### REST API (`bun run api`)
 
@@ -175,22 +156,9 @@ Security: timing-safe API-key comparison, `X-Content-Type-Options: nosniff`, bin
 
 ### External Agent Setup
 
-```bash
-# Claude Code
-claude mcp add job-search -- bun run scripts/mcp/server.ts
+Run `jobsearch hosts-install --host <name> --dry-run` to see what would be registered.
 
-# Hermes Agent — add to ~/.hermes/config.yaml under mcp_servers:
-job-search:
-  command: bun
-  args: ["run", "<ABSOLUTE_PATH>/scripts/mcp/server.ts"]
-
-# OpenClaw — register via CLI:
-openclaw mcp add job-search --command bun --arg run --arg <ABSOLUTE_PATH>/scripts/mcp/server.ts
-```
-
-Both Hermes Agent v0.18.2 and OpenClaw 2026.6.11 are verified working — 13 tools discovered by each.
-
-See [AGENTS-INTEGRATION.md](../AGENTS-INTEGRATION.md) for the full setup guide.
+See [AGENTS-INTEGRATION.md](AGENTS-INTEGRATION.md) for the full setup guide.
 
 ---
 
@@ -213,7 +181,7 @@ See [AGENTS-INTEGRATION.md](../AGENTS-INTEGRATION.md) for the full setup guide.
 | **Runtime** | [Bun](https://bun.sh) |
 | **Language** | TypeScript (ESNext, strict mode, bundler module resolution) |
 | **AI Agent** | [Claude Code](https://claude.com/claude-code) CLI |
-| **Document Compilation** | LaTeX (`lualatex` + `xelatex`) · [Typst](https://typst.app) |
+| **Document Compilation** | [Typst](https://typst.app) |
 | **Data Validation** | [Zod](https://zod.dev) ^3.25 |
 | **Database** | SQLite (WAL mode, via Bun built-in) |
 | **Agent Protocol** | [Model Context Protocol (MCP)](https://modelcontextprotocol.io) ^1.29 |

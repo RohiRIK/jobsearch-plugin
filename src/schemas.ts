@@ -14,8 +14,10 @@ export const ApplicationStatus = z.enum([
 
 export type ApplicationStatus = z.infer<typeof ApplicationStatus>;
 
+export const APPLICATION_ID = /^app_\d{8}_[a-z0-9-]+$/;
+
 export const JobApplication = z.object({
-  id: z.string().regex(/^app_\d{8}_[a-z0-9-]+$/, "Format: app_YYYYMMDD_<company_slug>"),
+  id: z.string().regex(APPLICATION_ID, "Format: app_YYYYMMDD_<company_slug>"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format: YYYY-MM-DD"),
   company: z.string().min(1),
   sector: z.string().optional(),
@@ -37,10 +39,11 @@ export const JobApplication = z.object({
 
 export type JobApplication = z.infer<typeof JobApplication>;
 
+/** `id` is normally left out: the tracker assigns one that no other application has. */
 export const JobApplicationCreate = JobApplication.omit({
   created_at: true,
   updated_at: true,
-});
+}).partial({ id: true });
 
 export type JobApplicationCreate = z.infer<typeof JobApplicationCreate>;
 
@@ -59,6 +62,10 @@ export const SeenJobEntry = z.object({
   description: z.string().max(50_000).optional(),
   fit: z.enum(["high", "medium", "low"]),
   status: z.enum(["new", "skipped", "evaluated", "ranked", "expired"]),
+  /** Written by `/rank` through `alerts mark --status ranked --score N --verdict "…"`. */
+  rank_score: z.number().int().min(0).max(100).optional(),
+  rank_verdict: z.string().max(60).optional(),
+  rank_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 export type SeenJobEntry = z.infer<typeof SeenJobEntry>;
@@ -71,7 +78,7 @@ export type SeenJobsFile = z.infer<typeof SeenJobsFile>;
 
 // ─── Compile Result ─────────────────────────────────────────────────────────
 
-export const CompileEngine = z.enum(["typst", "lualatex", "xelatex"]);
+export const CompileEngine = z.enum(["typst"]);
 
 export type CompileEngine = z.infer<typeof CompileEngine>;
 
@@ -98,7 +105,7 @@ export type CompileResult = z.infer<typeof CompileResult>;
 
 export const TemplateFormality = z.enum(["formal", "semi-formal", "casual"]);
 export const TemplateStyle = z.enum(["conservative", "modern", "creative"]);
-export const TemplateEngine = z.enum(["typst", "latex"]);
+export const TemplateEngine = z.enum(["typst"]);
 
 export const AssetPhotoConfig = z.object({
   required: z.boolean(),
@@ -145,29 +152,32 @@ export const TemplateMeta = z.object({
 
 export type TemplateMeta = z.infer<typeof TemplateMeta>;
 
-// ─── Build Config ───────────────────────────────────────────────────────────
-
-export const BuildConfig = z.object({
-  input: z.string(),
-  output: z.string().optional(),
-  format: z.enum(["pdf", "docx", "both"]).default("pdf"),
-  verify: z.boolean().default(false),
-  all: z.boolean().default(false),
-  template: z.string().optional(),
-});
-
-export type BuildConfig = z.infer<typeof BuildConfig>;
-
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-export function generateApplicationId(company: string): string {
-  const now = new Date();
-  const date = now.toISOString().slice(0, 10).replace(/-/g, "");
+const HEBREW_LATIN: Record<string, string> = {
+  א: "a", ב: "b", ג: "g", ד: "d", ה: "h", ו: "v", ז: "z", ח: "ch", ט: "t", י: "y", כ: "k", ך: "k", ל: "l", מ: "m",
+  ם: "m", נ: "n", ן: "n", ס: "s", ע: "a", פ: "p", ף: "p", צ: "ts", ץ: "ts", ק: "k", ר: "r", ש: "sh", ת: "t",
+};
+
+/**
+ * The company as `[a-z0-9-]+`, never empty: accents are dropped, Hebrew is
+ * transliterated, and a name in any other script falls back to a stable hash.
+ */
+export function companySlug(company: string): string {
   const slug = company
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .replace(/[א-ת]/g, (letter) => HEBREW_LATIN[letter])
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return `app_${date}_${slug}`;
+  return slug || `c-${computeContentHash("", company, "")}`;
+}
+
+/** Base id for a company today. Not unique on its own: the tracker adds a suffix when it is taken. */
+export function generateApplicationId(company: string): string {
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  return `app_${date}_${companySlug(company)}`;
 }
 
 export function computeContentHash(title: string, company: string, location: string): string {

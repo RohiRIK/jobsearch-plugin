@@ -4,12 +4,12 @@
 //
 // Usage:
 //   bun run scripts/profile/build-profile.ts
-//   bun run scripts/profile/build-profile.ts --linkedin --cv cv/main_example.tex
+//   bun run scripts/profile/build-profile.ts --linkedin --cv my-cv.tex
 //   bun run scripts/profile/build-profile.ts --help
 //
 // Hardening (overwrite guard):
 //   If data/profile.json already exists (enriched master), build-profile REFUSES
-//   to overwrite it unless --replace is given. With --replace, a timestamped
+//   to touch it unless --update or --replace is given. With either, a timestamped
 //   backup of the original is written BEFORE merge overwrites. --backup is a
 //   reviewed opt-in that forces backup creation even when refusing.
 
@@ -40,7 +40,10 @@ FLAGS
   --skip-github       Skip GitHub fetch
   --skip-blog         Skip blog fetch
   --skip-sync         Skip CLAUDE.md sync
-  --replace           Allow overwriting an existing data/profile.json (creates backup first)
+  --update            Add imported data to an existing data/profile.json; what you
+                      wrote stays (creates backup first)
+  --replace           Rebuild data/profile.json from the sources alone; projects,
+                      certifications and preferences are lost (creates backup first)
   --backup            Create a backup of existing profile.json even when refusing overwrite
 
 PIPELINE
@@ -70,6 +73,7 @@ interface Flags {
   "skip-blog"?: boolean;
   "skip-sync"?: boolean;
   replace?: boolean;
+  update?: boolean;
   backup?: boolean;
 }
 
@@ -85,6 +89,7 @@ function parseFlags(argv: string[]): Flags {
     else if (a === "--skip-blog") flags["skip-blog"] = true;
     else if (a === "--skip-sync") flags["skip-sync"] = true;
     else if (a === "--replace") flags.replace = true;
+    else if (a === "--update") flags.update = true;
     else if (a === "--backup") flags.backup = true;
   }
   return flags;
@@ -162,16 +167,16 @@ export function main(): number {
   const profilePath = join(workspaceRoot(), "data", "profile.json");
 
   let backupPath: string | undefined;
-  if (existsSync(profilePath) && (flags.replace || flags.backup)) {
+  if (existsSync(profilePath) && (flags.replace || flags.update || flags.backup)) {
     try { backupPath = snapshotProfile(profilePath); }
     catch (error) {
       process.stderr.write(JSON.stringify({ error: `Profile backup failed; original retained: ${String(error)}`, code: "BACKUP_FAILED" }) + "\n");
       return 1;
     }
   }
-  if (existsSync(profilePath) && !flags.replace) {
+  if (existsSync(profilePath) && !flags.replace && !flags.update) {
     process.stderr.write(JSON.stringify({
-      error: `Profile ${profilePath} already exists. Use --replace to overwrite (a unique backup is created first).`,
+      error: `Profile ${profilePath} already exists. Use --update to add imported data to it, or --replace to rebuild it from the sources alone (a unique backup is created first).`,
       code: "PROFILE_EXISTS", ...(backupPath ? { backup: backupPath } : {}),
     }) + "\n");
     return 1;
@@ -204,7 +209,7 @@ export function main(): number {
   }
 
   // Step 5: Merge
-  results.push(runStep("merge", ["scripts/profile/merge.ts"], false));
+  results.push(runStep("merge", ["scripts/profile/merge.ts", ...(flags.replace ? ["--replace"] : [])], false));
 
   // Step 6: Sync CLAUDE.md
   results.push(

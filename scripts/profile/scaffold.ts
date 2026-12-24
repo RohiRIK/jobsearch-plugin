@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Profile } from "../../src/profile-schemas.js";
 import { CODE_ROOT, WORKSPACE as ROOT } from "../../src/paths.js";
+import { placeholderFields, placeholderMessage } from "../../src/profile-placeholders.js";
 import { PROJECT_DOMAINS } from "../../src/project-matching.js";
 
 const TEMPLATE = resolve(CODE_ROOT, "data/profile.json.example");
@@ -25,7 +26,7 @@ The template contains placeholders only. Replace every placeholder with verified
 facts, or run the normal import pipeline afterwards:
 
   bun run profile:scaffold
-  bun run profile              # fetch configured sources and merge into the profile
+  bun run profile --update     # fetch configured sources and add them to the profile
   bun run projects sync --dry-run
 
 Exit 0 on success, 1 when the template is invalid, the destination exists, or
@@ -82,6 +83,8 @@ export async function main(argv = Bun.argv.slice(2)): Promise<number> {
     } catch (cause) {
       return fail(`profile failed schema validation: ${target}`, "BAD_PROFILE");
     }
+    const placeholders = placeholderFields(checked);
+    if (placeholders.length > 0) return fail(`${placeholderMessage(placeholders)} (${target})`, "PLACEHOLDER_PROFILE");
     process.stdout.write(JSON.stringify({ valid: true, profile: target, warnings: profileWarnings(checked) }, null, 2) + "\n");
     return 0;
   }

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { readStdin } from "../../src/stdin.js";
 import { GENERIC_SKILL_TERMS, SKILL_TERMS, aliasGroupFor } from "../../src/skill-vocabulary.js";
+import { officeDaysPerWeek, workArrangement } from "../../src/work-arrangement.js";
 export { SKILL_TERMS } from "../../src/skill-vocabulary.js";
 
 export const RequirementSection = z.enum(["title", "required", "responsibilities", "other", "nice-to-have"]);
@@ -335,26 +336,12 @@ export function summarizeText(text: string, overrides?: { title?: string; compan
   const languages = languageSignals.required;
   const niceToHaveLanguages = languageSignals.niceToHave;
 
-  const remote = /fully remote|100% remote|\bremote\b|מרחוק/i.test(text)
-    ? /hybrid|היברידי/i.test(text)
-      ? "hybrid"
-      : "remote"
-    : /hybrid|היברידי/i.test(text)
-      ? "hybrid"
-      : /on.?site|office|במשרד/i.test(text)
-        ? "onsite"
-        : "unknown";
+  const remote = workArrangement(text);
 
   const eduMatch = text.match(/(?:B\.?Sc\.?|M\.?Sc\.?|Bachelor'?s?|Master'?s?|Ph\.?D\.?|degree in [A-Za-z ]+|תואר (?:ראשון|שני))/i);
   const salaryMatch = text.match(/(?:₪|\$|€|DKK|USD|ILS|NIS)\s?[\d,]{4,}(?:\s?-\s?(?:₪|\$|€)?[\d,]{4,})?(?:\s*(?:per|\/)\s*(?:month|year|hour|annum))?/i);
 
   const inferred = inferHeading(text);
-  const officeDayWords: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
-  const officeDaysMatch = lower.match(/\b([1-7]|one|two|three|four|five)\s+days?\s*(?:per|a|\/)\s*week\b.{0,50}\b(?:in[- ]?office|on[- ]?site|office|in person)\b|\b(?:in[- ]?office|on[- ]?site|office|in person)\b.{0,50}\b([1-7]|one|two|three|four|five)\s+days?\s*(?:per|a|\/)\s*week\b/i);
-  const officeDaysToken = officeDaysMatch?.[1] ?? officeDaysMatch?.[2];
-  const officeDaysPerWeek = officeDaysToken
-    ? (officeDayWords[officeDaysToken.toLowerCase()] ?? Number.parseInt(officeDaysToken, 10))
-    : null;
   const residencyMatch = text.match(/\b(?:must|need to|required to)\s+(?:currently\s+)?reside\s+in\s+([^.;*\n<]{2,100})/i);
   const residencyRequirement = residencyMatch?.[1]?.trim() || null;
 
@@ -363,7 +350,7 @@ export function summarizeText(text: string, overrides?: { title?: string; compan
     company: overrides?.company ?? inferred.company,
     location: overrides?.location ?? inferred.location,
     remote,
-    officeDaysPerWeek,
+    officeDaysPerWeek: officeDaysPerWeek(text),
     residencyRequirement,
     yearsExperience,
     requiredSkills,

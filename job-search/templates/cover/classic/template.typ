@@ -18,10 +18,16 @@
   bullets: (),
   closing: "Kind regards,",
   signature: "",
+  // Document language code; "he" prints right to left with Hebrew labels.
+  lang: "en",
+  is-rtl: false,
 ) = {
   return (it) => {
+    let labels = labels-for(lang)
     set page(paper: "a4", margin: (x: 2.3cm, y: 2.3cm))
     set text(font: body-font, size: 11pt, fill: body-color)
+    set text(lang: lang)
+    set text(dir: rtl) if is-rtl
     set par(leading: 0.6em, justify: false)
 
     // ─── Header ─────────────────────────────────────────────────────────
@@ -29,8 +35,8 @@
       text(size: 24pt, weight: "bold", fill: accent)[#name]
       v(4pt)
       let items = ()
-      if email != "" { items.push(email) }
-      if phone != "" { items.push(phone) }
+      if email != "" { items.push(if is-rtl { ltr-isolate(email) } else { email }) }
+      if phone != "" { items.push(if is-rtl { ltr-isolate(phone) } else { phone }) }
       if linkedin != "" { items.push(link(linkedin)[#underline[LinkedIn]]) }
         if website != "" { items.push(link(website)[#underline[Website]]) }
       text(size: size-meta, fill: meta)[#items.join([#h(6pt)•#h(6pt)])]
@@ -39,7 +45,7 @@
     v(12pt)
 
     // ─── Date (right-aligned) ──────────────────────────────────────────
-    align(right)[
+    align(end)[
       #text(size: size-meta, fill: meta)[#date]
     ]
 
@@ -47,7 +53,7 @@
 
     // ─── Recipient ──────────────────────────────────────────────────────
     if recipient != "" {
-      text(size: 11pt)[Dear #recipient,]
+      text(size: 11pt)[#labels.dear #recipient,]
       v(8pt)
     }
 
@@ -60,7 +66,7 @@
     // ─── Bullet Points ─────────────────────────────────────────────────
     if bullets.len() > 0 {
       for b in bullets {
-        pad(left: indent-bullet)[#text(size: 11pt)[• #b]]
+        pad(..if is-rtl { (right: indent-bullet) } else { (left: indent-bullet) })[#text(size: 11pt)[• #b]]
         v(2pt)
       }
       v(8pt)

@@ -7,13 +7,15 @@
 //   bun run scripts/profile/outcome.ts bulk --from outcomes.csv
 //   bun run scripts/profile/outcome.ts --help
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import {
   ApplicationOutcome,
   type ApplicationStatus,
 } from "../../src/profile-schemas.js";
 import { closeTracker, getTracker } from "../../src/tracker.js";
+import { readState, stateErrorExit, writeState } from "../../src/state-file.js";
 import { WORKSPACE as ROOT } from "../../src/paths.js";
 
 // ─── Configuration ────────────────────────────────────────────────────────
@@ -101,18 +103,11 @@ function parseFlags(argv: string[]): Flags {
 // ─── Data Access ──────────────────────────────────────────────────────────
 
 function loadOutcomes(): ApplicationOutcome[] {
-  if (!existsSync(OUTCOMES_PATH)) return [];
-  try {
-    const raw = readFileSync(OUTCOMES_PATH, "utf-8");
-    return JSON.parse(raw) as ApplicationOutcome[];
-  } catch {
-    return [];
-  }
+  return readState(OUTCOMES_PATH, z.array(ApplicationOutcome.passthrough()), []);
 }
 
 function saveOutcomes(outcomes: ApplicationOutcome[]): void {
-  mkdirSync(join(OUTCOMES_PATH, ".."), { recursive: true });
-  writeFileSync(OUTCOMES_PATH, JSON.stringify(outcomes, null, 2) + "\n");
+  writeState(OUTCOMES_PATH, outcomes);
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────
@@ -308,6 +303,14 @@ function cmdBulk(csvPath: string): number {
 // ─── Main ─────────────────────────────────────────────────────────────────
 
 export function main(): number {
+  try {
+    return run();
+  } catch (err) {
+    return stateErrorExit(err);
+  }
+}
+
+function run(): number {
   const flags = parseFlags(process.argv.slice(2));
 
   if (flags.help || flags.h) {

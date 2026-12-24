@@ -1,4 +1,4 @@
-node_modules
+**/node_modules
 .git
 .interceptor-research
 data/staging
@@ -6,6 +6,13 @@ data/profile.json
 data/profile.json.bak
 data/tracker.db*
 data/seen-jobs.json
+data/outcomes.json
+data/reasoning.json
+data/jd
+data/scratch
+data/state
+backups
+assets/applications
 data/matches
 data/reports
 data/market

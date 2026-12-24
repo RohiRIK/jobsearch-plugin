@@ -40,7 +40,7 @@ describe("section rubrics and writer prompt v2", () => {
     }
   });
 
-  test("the legacy guide no longer asks for X% metrics or contradictory summary lengths", () => {
+  test("the CV guide does not ask for X% metrics or contradictory summary lengths", () => {
     const legacy = readFileSync(join(import.meta.dir, "../job-search/skills/cv/05-cv-templates.md"), "utf-8");
     expect(findPlaceholderMetrics(legacy)).toEqual([]);
     expect(legacy).not.toMatch(/5-7 lines|1-3 sentences|5-7 key competencies/);

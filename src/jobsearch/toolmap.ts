@@ -45,7 +45,7 @@ export const TOOL_MAP: Record<string, ToolDef> = {
   projects: { source: "scripts/projects.ts", writes: true, summary: "portfolio projects: list | match | approve | restrict", flags: ["dry-run","job","json","limit","replace-from-blog"] },
   market: { source: "scripts/jobs/market.ts", summary: "demand snapshot from scraped jobs (--save writes)", flags: ["format","input","save"] },
   trajectory: { source: "scripts/jobs/trajectory.ts", summary: "skill-demand trend across snapshots", flags: ["dir","format","save","top"] },
-  alerts: { source: "scripts/jobs/alerts.ts", writes: true, summary: "unreviewed scraped jobs: list | mark", flags: ["fit","format","input","market","since","status"] },
+  alerts: { source: "scripts/jobs/alerts.ts", writes: true, summary: "scraped jobs: list | mark | mark-all | add", flags: ["all","company","fit","format","input","location","market","score","since","status","title","verdict"] },
   email: { source: "scripts/generate/email.ts", summary: "follow-up / thank-you / withdrawal email drafts", flags: ["company","contact","format","id","profile","role","type"] },
   "cover-letter": { source: "scripts/generate/cover-letter.ts", writes: true, summary: "heuristic cover letter fallback", flags: ["company","compile","job","out","profile","recipient","role","template"] },
   dashboard: { source: "scripts/dashboard.ts", summary: "tracker dashboard data", flags: ["format"] },

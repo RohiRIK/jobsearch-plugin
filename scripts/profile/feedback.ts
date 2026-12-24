@@ -9,13 +9,14 @@
 //   bun run scripts/profile/feedback.ts suggest [--apply]
 //   bun run scripts/profile/feedback.ts --help
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   ReasoningLog,
   Profile,
 } from "../../src/profile-schemas.js";
 import { WORKSPACE as ROOT } from "../../src/paths.js";
+import { readState, stateErrorExit, writeState } from "../../src/state-file.js";
 
 // ─── Configuration ────────────────────────────────────────────────────────
 
@@ -76,12 +77,7 @@ function parseFlags(argv: string[]): Flags {
 // ─── Data Access ──────────────────────────────────────────────────────────
 
 function loadReasoningLog(): ReasoningLog {
-  if (!existsSync(REASONING_PATH)) return { entries: [] };
-  try {
-    return JSON.parse(readFileSync(REASONING_PATH, "utf-8")) as ReasoningLog;
-  } catch {
-    return { entries: [] };
-  }
+  return readState(REASONING_PATH, ReasoningLog.passthrough(), { entries: [] });
 }
 
 function loadProfile(): Profile | null {
@@ -95,14 +91,8 @@ function loadProfile(): Profile | null {
   }
 }
 
-function saveProfile(profile: Profile): void {
-  mkdirSync(join(PROFILE_PATH, ".."), { recursive: true });
-  writeFileSync(PROFILE_PATH, JSON.stringify(profile, null, 2) + "\n");
-}
-
 function saveReasoningLog(log: ReasoningLog): void {
-  mkdirSync(join(REASONING_PATH, ".."), { recursive: true });
-  writeFileSync(REASONING_PATH, JSON.stringify(log, null, 2) + "\n");
+  writeState(REASONING_PATH, log);
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────
@@ -316,6 +306,14 @@ function cmdSuggest(flags: Flags): number {
 // ─── Main ─────────────────────────────────────────────────────────────────
 
 export function main(): number {
+  try {
+    return run();
+  } catch (err) {
+    return stateErrorExit(err);
+  }
+}
+
+function run(): number {
   const flags = parseFlags(process.argv.slice(2));
 
   if (flags.help || flags.h) {

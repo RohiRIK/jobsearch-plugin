@@ -12,20 +12,7 @@ Install these before cloning. Each one is required for a specific part of the wo
 |------|-------------|---------|
 | **Claude Code** | AI engine — evaluates fit, drafts CVs, runs the full workflow | `npm install -g @anthropic-ai/claude-code` |
 | **Bun** | Runtime for all CLI tools (job search portals, salary lookup) | `curl -fsSL https://bun.sh/install \| bash` |
-| **LaTeX** | Compiles `.tex` files to PDF (CV + cover letter) | See below |
-
-### LaTeX
-
-Two engines are used — both ship with these distributions:
-
-- **macOS:** `brew install --cask mactex` ([MacTeX](https://tug.org/mactex/))
-- **Windows:** [MiKTeX](https://miktex.org/download)
-- **Linux:** `sudo apt install texlive-full`
-
-| Document | Engine | Why |
-|----------|--------|-----|
-| CV | `lualatex` | Handles `fontawesome5` font expansion cleanly |
-| Cover letter | `xelatex` | Required by `cover.cls` for custom Lato/Raleway fonts |
+| **Typst** | Compiles the CV and cover letter to PDF | Optional: `jobsearch tools-install --tool typst --yes`, or the npm fallback that `bun install` brings |
 
 ### ATS prerequisite: pdftotext
 
@@ -50,7 +37,7 @@ cd jobsearch-plugin
 Each portal tool has its own `cli/` directory with a `package.json`. Run this from the repo root to install all at once:
 
 ```bash
-for tool in alljobs-search drushim-search jobmaster-search jobbank-search jobdanmark-search jobindex-search jobnet-search; do
+for tool in alljobs-search drushim-search jobmaster-search; do
   cd .agents/skills/$tool/cli && bun install && cd ../../../..
 done
 ```
@@ -62,10 +49,9 @@ done
 | Market | Portals |
 |--------|---------|
 | Israel | AllJobs, Drushim, JobMaster |
-| Denmark | Jobbank, Jobdanmark, Jobindex, Jobnet |
 | Global | LinkedIn (public listings) |
 
-Not in Israel or Denmark? Add your local job board after setup with `/add-portal` — it scaffolds the same CLI structure and test-runs a live query before registering.
+Not in Israel? Add your local job board after setup with `/add-portal` — it scaffolds the same CLI structure and test-runs a live query before registering.
 
 ## Step 3 — Onboard your profile
 
@@ -107,7 +93,6 @@ Each path populates these files:
 | `04-job-evaluation.md` | Skill match areas, career goals, deal-breakers | Powers the fit scoring framework |
 | `05-cv-templates.md` | Profile statement templates by role type | Template selection during CV drafting |
 | `07-interview-prep.md` | STAR examples from your experience | Interview prep and talking points |
-| `assets/cv/main_example.tex` | LaTeX CV with your actual details | Starting point for `/apply` |
 | `search-queries.md` | Search terms for `/scrape` | What portals to query and with what keywords |
 
 ### Updating later
@@ -143,10 +128,10 @@ No URL? Paste the job description directly:
 
 1. **Fit evaluation** — Claude scores the posting against your profile across skills, experience, culture, location, and career alignment
 2. **Your call** — shows the evaluation and asks if you want to proceed
-3. **CV + cover letter** — drafts tailored LaTeX documents for this specific role
+3. **CV + cover letter** — drafts tailored documents for this specific role
 4. **Reviewer critiques** — a second agent researches the company and critiques the drafts
 5. **Revision** — incorporates feedback
-6. **PDF compilation** — lualatex for CV (2 pages, no orphaned entries), xelatex for cover letter (1 page, signature visible)
+6. **PDF compilation** — Typst, with the page count your market expects for the CV and 1 page for the letter
 7. **ATS verification** — extracts text layer, checks parsing, scores keyword coverage
 8. **Deliver** — final output with a verification checklist
 
@@ -205,7 +190,5 @@ The repo carries its own work queue: `docs/planning/BACKLOG.md` (top-down, one i
 |---------|----------|
 | `salary_data.json not found` | Expected if you skipped salary setup — the workflow handles this gracefully |
 | CLI tools not working | Run `bun install` in each tool's `cli/` directory, then verify with `bun run src/cli.ts --help` |
-| CV compilation fails | Use `lualatex` (not `pdflatex`) — the moderncv template needs font expansion support |
-| Cover letter compilation fails | Use `xelatex` — `cover.cls` requires fontspec for custom fonts |
-| Fonts missing | Verify `assets/cover_letters/OpenFonts/fonts/` contains Lato and Raleway `.ttf` files |
+| Documents do not compile | Run `bun run jobsearch status`: it shows whether Typst was found and how to install it |
 | Settings conflicts | Delete stale overrides: `rm .claude/settings.local.json` |

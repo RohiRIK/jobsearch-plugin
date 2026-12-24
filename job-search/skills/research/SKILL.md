@@ -38,14 +38,16 @@ jobsearch scrape --query "cloud security engineer"
 
 Runs the portal CLIs concurrently, normalizes canonical URLs and content hashes,
 deduplicates against `<workspace>/data/seen-jobs.json` and the application tracker, and
-reports per-portal counts plus any portal that errored. Search results are
+reports per-portal counts, the portals that errored and the ones that returned
+nothing (`empty`, with a `warning`). Zero jobs can mean the site changed: tell the
+user, and retry that portal with a broad query before concluding there is no match. Search results are
 leads, not complete postings. Fetch and save the full posting for shortlisted
 roles before scoring or drafting; record its source URL and observed date.
 
-Portals by market — IL: alljobs, drushim, jobmaster · DK: jobindex, jobbank ·
+Portals by market — IL: alljobs, drushim, jobmaster ·
 EU: arbeitnow · remote: remoteok, remotive, wwr. Scope a run with
-`--portals jobindex,arbeitnow`. jobindex and jobbank run only from a source
-checkout; an installed plugin reports them as errored with that reason — say so.
+`--portals drushim,arbeitnow`. No portal covers another country's local boards: use
+web search there, or `/add-portal`.
 The output lists `newJobs` (count) and up to `--limit` of them.
 
 Web search supplements the portals; it does not replace them. The portals are

@@ -11,9 +11,10 @@
  *   // → "assets/cv/Jane-Doe_Acme_ML-Engineer_CV.pdf" (if name is "Jane-Doe")
  */
 
-import { readFileSync, existsSync, writeFileSync, readdirSync, statSync } from "fs";
-import { resolve, join, extname } from "path";
+import { readFileSync, existsSync, readdirSync, statSync } from "fs";
+import { dirname, resolve, join, extname } from "path";
 import { WORKSPACE } from "./paths.js";
+import { companySlug } from "./schemas.js";
 
 const CONFIG_PATH = join(WORKSPACE, "data", "config.json");
 
@@ -44,7 +45,7 @@ export interface DocConfig {
   /** Legacy flat cover-letter directory — kept for reading older files. */
   coverDir: string;
   /** File extension for source files. */
-  sourceExt: "typ" | "tex";
+  sourceExt: "typ";
   /** Separator for multi-word fields in filenames. */
   fieldSeparator: string;
   /** Within-field word separator (spaces → this). */
@@ -76,16 +77,11 @@ export function loadConfig(): DocConfig {
   if (!existsSync(CONFIG_PATH)) return DEFAULT_CONFIG;
   try {
     const raw = JSON.parse(readFileSync(CONFIG_PATH, "utf-8"));
-    return { ...DEFAULT_CONFIG, ...raw };
+    // Older configs may still say "tex"; nothing compiles LaTeX any more.
+    return { ...DEFAULT_CONFIG, ...raw, sourceExt: "typ" };
   } catch {
     return DEFAULT_CONFIG;
   }
-}
-
-export function saveConfig(config: Partial<DocConfig>): void {
-  const current = loadConfig();
-  const merged = { ...current, ...config };
-  writeFileSync(CONFIG_PATH, JSON.stringify(merged, null, 2) + "\n");
 }
 
 /** Name owned by the active profile, not by the repository's global config. */
@@ -101,12 +97,15 @@ export function documentNameSlug(name: string, config?: DocConfig): string {
 // ─── Slugify ──────────────────────────────────────────────────────────────────
 
 function slugify(input: string, wordSep: string): string {
-  return input
+  const slug = input
+    .normalize("NFC")
     .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, "") // strip special chars
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "") // strip special chars, keep letters of any script
     .replace(/\s+/g, wordSep) // spaces → separator
     .replace(/-+/g, wordSep) // hyphens → separator
     .replace(new RegExp(`^${wordSep}+|${wordSep}+$`, "g"), ""); // trim
+  // Two names with nothing usable in them must not share one path.
+  return slug || (input.trim() ? companySlug(input) : "");
 }
 
 // ─── Name Builder ────────────────────────────────────────────────────────────
@@ -198,4 +197,21 @@ export function parseFileName(
   const role = remaining.slice(1).join(" ").replace(new RegExp(cfg.wordSeparator, "g"), " ");
 
   return { name, company, role, docType };
+}
+
+/**
+ * Today's convention path, or the newest dated folder that holds the document:
+ * a gate run the day after `render` must still find what render wrote.
+ */
+export function applicationOutputPath(docType: "cv" | "cl", company: string, role: string, config: DocConfig): string {
+  const today = buildOutputPath(docType, company, role, config);
+  const exists = (pdf: string) => existsSync(resolve(WORKSPACE, pdf)) || existsSync(resolve(WORKSPACE, pdf.replace(/\.pdf$/, ".typ")));
+  if (exists(today)) return today;
+  const companyDir = dirname(applicationDir(company, config));
+  const dates = existsSync(resolve(WORKSPACE, companyDir)) ? readdirSync(resolve(WORKSPACE, companyDir)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse() : [];
+  for (const date of dates) {
+    const candidate = buildOutputPath(docType, company, role, config, date);
+    if (exists(candidate)) return candidate;
+  }
+  return today;
 }

@@ -100,10 +100,12 @@ export interface CritiqueRequest {
   /** Echo this in the critique JSON; a critique of a different draft is CRITIQUE_INVALID. */
   draftDigest: string;
   /**
-   * False: `render` enforces the critique only when it is given `--critique`.
-   * Without it, running the critic is a workflow rule (cv/SKILL.md), not a gate.
+   * False: `render` runs the critic's check only when it is given `--critique`,
+   * so a draft can be previewed first.
    */
   enforcedByRender: false;
+  /** True: the gate never reports a document rendered without a passing critique as submissionReady. */
+  enforcedByGate: true;
   sections: Array<{ section: (typeof CRITIQUE_SECTIONS)[number]; criteria: CriticCriterion[] }>;
   failurePatterns: Array<{ id: string; section: string; signature: string }>;
   /** Full critic prompt with the draft, the cited evidence and the output contract. */
@@ -208,7 +210,7 @@ ${promptJson(draft)}
 Return strict JSON only, scoring every criterion id above and copying draftDigest exactly:
 ${outputContract(digest)}
 </response_contract>`;
-  return { required: true, agent: "reviewer", round, maxRounds: MAX_CRITIQUE_ROUNDS, passScore: CRITIC_PASS_SCORE, draftDigest: digest, enforcedByRender: false, sections, failurePatterns, prompt };
+  return { required: true, agent: "reviewer", round, maxRounds: MAX_CRITIQUE_ROUNDS, passScore: CRITIC_PASS_SCORE, draftDigest: digest, enforcedByRender: false, enforcedByGate: true, sections, failurePatterns, prompt };
 }
 
 function plan(action: RegenerationPlan["action"], round: number, hints: RegenerationPlan["hints"]): RegenerationPlan {

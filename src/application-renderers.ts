@@ -40,6 +40,14 @@ function importPath(outDir: string, templatePath: string): string {
   return path.startsWith(".") ? path : `./${path}`;
 }
 
+/** Language code and direction for the templates. Languages without their own labels print the English ones. */
+export function documentLanguage(language: string): { lang: string; isRtl: boolean } {
+  const name = language.trim().toLowerCase();
+  if (/^(?:hebrew|he|iw|עברית)\b|^עברית/.test(name)) return { lang: "he", isRtl: true };
+  if (/^(?:arabic|ar)\b|^العربية/.test(name)) return { lang: "ar", isRtl: true };
+  return { lang: "en", isRtl: false };
+}
+
 function candidateNames(profile: Profile): { first: string; last: string; full: string } {
   const identity = profile.identity;
   const explicitFirst = identity.firstName?.trim() ?? "";
@@ -72,6 +80,7 @@ export function renderCvTypst(input: {
   projectLinks?: boolean;
 }): string {
   const { profile, draft, outDir } = input;
+  const { lang, isRtl } = documentLanguage(draft.language);
   const template = input.template ?? "modern";
   const names = candidateNames(profile);
   const identity = profile.identity;
@@ -109,7 +118,7 @@ export function renderCvTypst(input: {
   const experience = draft.cv.experience.map((entry) => {
     const source = profile.experience?.[entry.sourceIndex];
     if (!source) throw new Error(`No experience at sourceIndex ${entry.sourceIndex}`);
-    const date = displayDateRange(source.startDate, source.endDate);
+    const date = displayDateRange(source.startDate, source.endDate, lang);
     return `(date: ${quoted(date)}, title: ${quoted(source.title)}, company: ${quoted(source.company)}, location: ${quoted(source.location ?? "")}, content: ${tuple(entry.bullets.map((bullet) => quoted(bullet.text)), "      ")})`;
   });
   // Portfolio projects, resolved by slug so the name and link stay owned by
@@ -131,7 +140,7 @@ export function renderCvTypst(input: {
     return `(year: ${quoted(year)}, degree: ${quoted(item.degree)}, institution: ${quoted(item.institution)}, field: ${quoted(field)})`;
   });
   const certifications = (profile.certifications ?? []).map(
-    (item) => `(name: ${quoted(item.name)}, date: ${quoted(displayDate(item.date ?? ""))})`,
+    (item) => `(name: ${quoted(item.name)}, date: ${quoted(displayDate(item.date ?? "", lang))})`,
   );
   // The headline is a subtitle under the name; the profile block carries the
   // summary only. Concatenating both duplicated the same claim in the fixture
@@ -161,7 +170,8 @@ export function renderCvTypst(input: {
   interests: ${tuple(input.interests === false ? [] : (profile.interests ?? []).map(quoted))},
   education-first: ${educationFirst},
   section-order: ${tuple(draft.strategy.sectionOrder.map(quoted))},
-  is-rtl: false,
+  is-rtl: ${isRtl},
+  lang: ${quoted(lang)},
   layout: ${quoted(input.layout ?? "modern")},
 )
 `;
@@ -177,6 +187,7 @@ export function renderCoverLetterTypst(input: {
   links?: ProfileLink[];
 }): string {
   const { profile, draft, outDir } = input;
+  const { lang, isRtl } = documentLanguage(draft.language);
   const template = input.template ?? "modern";
   const identity = profile.identity;
   const names = candidateNames(profile);
@@ -193,13 +204,15 @@ export function renderCoverLetterTypst(input: {
   phone: ${quoted(identity.phone ?? "")},
   linkedin: ${quoted(clLinks.includes("linkedin") ? identity.linkedin ?? "" : "")},
   website: ${quoted(clLinks.includes("blog") ? identity.blog ?? "" : "")},
-  date: ${quoted(displayDate(input.date ?? new Date().toISOString().slice(0, 10)))},
+  date: ${quoted(displayDate(input.date ?? new Date().toISOString().slice(0, 10), lang))},
   recipient: ${quoted(draft.coverLetter.recipient)},
   company: ${quoted(draft.company)},
   role: ${quoted(draft.role)},
   paragraphs: ${tuple(paragraphs)},
   bullets: (),
   closing: ${quoted(draft.coverLetter.closing)},
+  is-rtl: ${isRtl},
+  lang: ${quoted(lang)},
 )
 `;
 }
