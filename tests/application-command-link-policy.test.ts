@@ -20,7 +20,7 @@ test("public render command forwards project-link policy through the bundled too
     const cl = readFileSync(join(dir, body.data.files.coverLetter), "utf8");
     expect(cv).not.toContain("https://example.com/delivery-pipeline");
     expect(cv).toContain("Delivery Pipeline");
-    expect(cl).not.toContain("https://portfolio.example.com");
+    expect(cl).not.toContain("https://alex.example.com");
     expect(readFileSync(profile, "utf8")).toBe(JSON.stringify(applicationProfile));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

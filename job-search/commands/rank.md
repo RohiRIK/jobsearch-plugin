@@ -17,7 +17,7 @@ Follow these steps in order.
 
 `$ARGUMENTS` may contain:
 
-- Nothing → rank all jobs with status `new` in `job_scraper/seen_jobs.json`
+- Nothing → rank all jobs with status `new` (`jobsearch run alerts list`)
 - A focus area (e.g. `/rank data science`) → rank only jobs whose title or stored fit-notes match the focus
 - `--all` → re-rank every job that has not been applied to, including previously ranked ones (useful after the profile changes)
 - `--top <N>` → shortlist size (default 5)
@@ -26,8 +26,8 @@ Follow these steps in order.
 
 ## Step 1: Load State
 
-1. Read `job_scraper/seen_jobs.json`. If the file is missing or has no entries, tell the user to run `/scrape` first and stop.
-2. Read `job_search_tracker.csv`. Build the exclusion set: any company+role already in the tracker is out of scope regardless of flags - it has been applied to or consciously tracked.
+1. Run `jobsearch run alerts list` (with `--all`: every recorded job, not only new ones). If it reports `NO_DATA` or no entries, tell the user to run `/scrape` first and stop.
+2. Run `jobsearch tracker-list --limit 500`. Build the exclusion set: any company+role already in the tracker is out of scope regardless of flags - it has been applied to or consciously tracked.
 3. Select candidates: entries with status `new` (or all non-applied entries with `--all`), minus the exclusion set, filtered by the focus area if one was given.
 4. If no candidates remain, say so ("Nothing new to rank - run /scrape to find fresh postings") and stop.
 5. Read the scoring framework and profile **once**:
@@ -46,7 +46,7 @@ Dispatch parallel `general-purpose` agents via the **Agent tool**, ~5 jobs per a
 - Agents fetch each posting URL with WebFetch and score **only from actually fetched content**. If a URL is dead, redirects to a listing page, or the posting has expired, the agent marks that job `expired` - it never scores from the title alone and never fabricates posting content.
 - Scope is triage: posting text vs. rubric. **No company research, no salary lookup, no web searches** - that depth belongs to `/apply`.
 
-Agents save each fetched posting to `<workspace>/data/jd/rank-<YYYY-MM-DD>/<key>.txt`. Once fetching is done, run the deterministic pre-score yourself in one call:
+Agents save each fetched posting to `<workspace>/data/jd/rank-<YYYY-MM-DD>/<company>-<title>.txt`. Once fetching is done, run the deterministic pre-score yourself in one call:
 
 ```bash
 jobsearch rank --dir <workspace>/data/jd/rank-<YYYY-MM-DD> --limit 50
@@ -58,7 +58,7 @@ Each agent returns a JSON array, one object per job:
 
 ```json
 {
-  "key": "<the job's key in seen_jobs.json>",
+  "key": "<the job's url from alerts list>",
   "status": "scored" | "expired",
   "scores": { "technical": 0-100, "experience": 0-100, "behavioral": 0-100, "career": 0-100 },
   "location": "PASS" | "FAIL" | "FLAG",
@@ -88,12 +88,12 @@ Sort by overall score (descending), urgency as tiebreaker.
 
 ## Step 4: Update State
 
-Update `job_scraper/seen_jobs.json` in place - these fields are additive to the scraper's schema:
+Record each result with the CLI; never edit `<workspace>/data/seen-jobs.json` by hand:
 
-- Ranked jobs: set `"status": "ranked"` and add `"rank_score": <overall>`, `"rank_verdict": "<band>"`, `"rank_date": "YYYY-MM-DD"`
-- Dead or past-deadline jobs: set `"status": "expired"`
+- Ranked jobs: `jobsearch run alerts mark "<url>" --status ranked --score <overall> --verdict "<band>"`
+- Dead or past-deadline jobs: `jobsearch run alerts mark "<url>" --status expired`
 
-Do not modify `job_search_tracker.csv` - that file records applications, and `/rank` never applies. Re-running `/rank` is idempotent: already-`ranked` jobs are skipped unless `--all` re-scores them.
+Do not add to the tracker - it records applications, and `/rank` never applies. Re-running `/rank` is idempotent: already-`ranked` jobs are skipped unless `--all` re-scores them.
 
 ---
 
@@ -137,4 +137,4 @@ Rules for the presentation:
 2. **Triage depth only.** No company research, no salary lookups, no reviewer agents — `/rank` exists to be cheap enough to run on every scrape batch.
 3. **Deal-breakers veto scores.** A 90-point job that fails a location deal-breaker is excluded, not ranked first.
 4. **Honest scoring.** Gaps are reported per job; a low-scoring posting is presented as such. The score bands and weights come from `04-job-evaluation.md` - if the user disagrees with a ranking, the fix is updating their profile or the framework, not bending scores.
-5. **State stays consistent.** `seen_jobs.json` fields are only added, never restructured, so `/scrape`'s dedup keeps working; the tracker is read-only for this command.
+5. **State stays consistent.** Job state changes only through `jobsearch run alerts`, so `/scrape`'s dedup keeps working; the tracker is read-only for this command.

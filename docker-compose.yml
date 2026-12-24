@@ -12,6 +12,6 @@ services:
   scraper:
     build: .
     profiles: ["scrape"]
-    command: ["bun", "run", "tools/pipeline/cli.ts", "scrape", "--query", "${SCRAPE_QUERY:-devops}"]
+    command: ["bun", "run", "scripts/pipeline/cli.ts", "scrape", "--query", "${SCRAPE_QUERY:-devops}"]
     volumes:
       - ./data:/app/data

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Profile } from "../src/profile-schemas.js";
@@ -37,11 +37,19 @@ describe("profile scaffold", () => {
     }
   });
 
-  test("validates an existing profile without writing it", async () => {
+  test("a scaffolded profile is not ready until its example values are replaced", async () => {
     const dir = mkdtempSync(join(tmpdir(), "profile-check-"));
     const output = join(dir, "profile.json");
     try {
       expect((await run(["--output", output])).code).toBe(0);
+      const untouched = await run(["--check", "--output", output]);
+      expect(untouched.code).toBe(1);
+      expect(JSON.parse(untouched.stderr).code).toBe("PLACEHOLDER_PROFILE");
+      expect(untouched.stderr).toContain("identity.email");
+
+      const profile = JSON.parse(readFileSync(output, "utf-8"));
+      profile.identity = { name: "Alex Rivera", email: "alex@example.com" };
+      writeFileSync(output, JSON.stringify(profile));
       const checked = await run(["--check", "--output", output]);
       expect(checked.code).toBe(0);
       expect(JSON.parse(checked.stdout).valid).toBe(true);

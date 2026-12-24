@@ -10,7 +10,7 @@ are the agent's implementation surface, not user instructions.
 
 - **Plugin**: `job-search/` — one self-contained package for Claude Code, Hermes, OpenCode, OpenClaw and Pi (skills `init`, `research`, `cv`, `outcome`, `manage`, plus the synced skill factory). Install on a host with `job-search/scripts/jobsearch hosts-install --host <host> --dry-run`, then `--yes` after explicit approval; see `docs/AGENTS-INTEGRATION.md`.
 - **Agent CLI**: `jobsearch <command>` (from a checkout: `job-search/scripts/jobsearch` or `bun run jobsearch`) — one JSON envelope per call, semantic exit codes, `--help-json` for discovery. Start with `jobsearch status`; triage with `jobsearch triage --job f` / `jobsearch rank` instead of chaining `score`/`select-template`/`markets`/`projects`. Writes need `--yes` after a human yes; `--dry-run` previews with exit 10. `jobsearch run <tool> …` reaches every single-purpose tool.
-- **MCP server**: `jobsearch mcp` (stdio) — seven tools generated from the CLI table; writes go through `jobsearch_write` with `confirm: true`. Registered by the plugin for Claude Code and Hermes, and by `opencode.json` for OpenCode in this repo. The previous 15-tool server is `bun run mcp` for one more release.
+- **MCP server**: `jobsearch mcp` (stdio) — seven tools generated from the CLI table; writes go through `jobsearch_write` with `confirm: true`. Registered by the plugin for Claude Code and Hermes, and by `opencode.json` for OpenCode in this repo.
 - **CLI pipeline**: `bun run <script>` — maintainer scripts in a checkout; see `package.json`.
 - **Router skill**: `.agents/skills/job-search-assistant/SKILL.md` — for hosts that read `.agents/skills`; routes to the plugin skills.
 

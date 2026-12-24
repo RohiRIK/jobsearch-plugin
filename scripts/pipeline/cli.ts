@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { SeenJobsFile, SeenJobEntry, generateApplicationId } from "../../src/schemas.js";
+import { SeenJobsFile, SeenJobEntry } from "../../src/schemas.js";
 import { getTracker, closeTracker } from "../../src/tracker.js";
 import { main as buildProfileMain } from "../profile/build-profile.js";
 import { main as reasonMain } from "../profile/reason.js";
@@ -18,6 +18,7 @@ import { buildSnapshot } from "../jobs/market.js";
 import { pendingAlerts } from "../jobs/alerts.js";
 import { ingestPortalCard } from "../../src/job-ingestion.js";
 import { CODE_ROOT, WORKSPACE as ROOT } from "../../src/paths.js";
+import { lockState, readState, stateErrorExit, writeState } from "../../src/state-file.js";
 
 const STATE_PATH = join(ROOT, "data", "pipeline-state.json");
 const SEEN_JOBS_PATH = join(ROOT, "data", "seen-jobs.json");
@@ -28,8 +29,6 @@ export const PORTALS: Record<string, { path: string; market: SeenJobEntry["marke
   alljobs: { path: ".agents/skills/alljobs-search/cli/src/cli.ts", market: "il" },
   drushim: { path: ".agents/skills/drushim-search/cli/src/cli.ts", market: "il" },
   jobmaster: { path: ".agents/skills/jobmaster-search/cli/src/cli.ts", market: "il" },
-  jobindex: { path: ".agents/skills/jobindex-search/cli/src/cli.ts", market: "dk" },
-  jobbank: { path: ".agents/skills/jobbank-search/cli/src/cli.ts", market: "dk" },
   remoteok: { path: ".agents/skills/remoteok-search/cli/src/cli.ts", market: "remote" },
   remotive: { path: ".agents/skills/remotive-search/cli/src/cli.ts", market: "remote" },
   arbeitnow: { path: ".agents/skills/arbeitnow-search/cli/src/cli.ts", market: "eu" },
@@ -66,7 +65,7 @@ function loadState(): PipelineState | null {
 }
 
 function saveState(state: PipelineState): void {
-  writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + "\n");
+  writeState(STATE_PATH, state);
 }
 
 function emitStep(step: StepRecord): void {
@@ -131,12 +130,18 @@ function loadProfile(): Profile | null {
 }
 
 function loadSeenJobs(): SeenJobsFile {
-  if (!existsSync(SEEN_JOBS_PATH)) return { seen: {} };
+  return readState(SEEN_JOBS_PATH, SeenJobsFile, { seen: {} });
+}
+
+const jobKey = (company: string, role: string) => `${company}|${role}`.normalize("NFC").toLowerCase().replace(/\s+/g, " ");
+
+/** Company + role of everything in the tracker: a posting already applied to is not a new job. */
+function trackedJobs(): Set<string> {
+  const tracker = getTracker();
   try {
-    const parsed = SeenJobsFile.safeParse(JSON.parse(readFileSync(SEEN_JOBS_PATH, "utf-8")));
-    return parsed.success ? parsed.data : { seen: {} };
-  } catch {
-    return { seen: {} };
+    return new Set(tracker.list().map((application) => jobKey(application.company, application.role)));
+  } finally {
+    closeTracker();
   }
 }
 
@@ -162,7 +167,7 @@ async function cmdScrape(flags: Flags, state: PipelineState): Promise<number> {
     return 1;
   }
 
-  const seenFile = loadSeenJobs();
+  loadSeenJobs(); // Refuse an unusable record before spending a minute on the network.
   const today = new Date().toISOString().slice(0, 10);
   const newJobs: Array<SeenJobEntry & { portal: string }> = [];
   let anyOk = false;
@@ -196,51 +201,82 @@ async function cmdScrape(flags: Flags, state: PipelineState): Promise<number> {
     );
   }
 
-  const perPortal: Record<string, { added: number; error?: string }> = {};
-  for (const portal of requested) {
-    const { market } = PORTALS[portal];
-    const fetched = await fetches.get(portal)!;
-    let added = 0;
-    const ok = await runStep(state, `scrape:${portal}`, flags.resume ?? false, () => {
-      if (fetched.error !== undefined || fetched.raw === undefined) {
-        throw new Error(fetched.error ?? "no output");
-      }
-      const parsed = JSON.parse(fetched.raw) as Record<string, unknown> | Array<Record<string, unknown>>;
-      const cards = Array.isArray(parsed)
-        ? parsed
-        : ((parsed.results ?? parsed.jobs ?? parsed.cards ?? []) as Array<Record<string, unknown>>);
-      for (const card of cards) {
-        const ingested = ingestPortalCard(card, { portal, market, observedAt: today, seen: seenFile.seen });
-        if (!ingested) continue;
-        const key = ingested.existingUrl ?? ingested.entry.url;
-        seenFile.seen = { ...seenFile.seen, [key]: ingested.entry };
-        if (ingested.duplicate) continue;
-        newJobs.push({ ...ingested.entry, portal });
-        added++;
-      }
-      return `${added} new jobs`;
-    });
-    perPortal[portal] = ok ? { added } : { added: 0, error: fetched.error ?? "failed" };
-    if (ok) anyOk = true;
-  }
+  await Promise.all(fetches.values());
+  const release = lockState(SEEN_JOBS_PATH);
+  try {
+    // Read after the fetches, under the lock: another scrape may have finished meanwhile.
+    const seenFile = loadSeenJobs();
+    const applied = trackedJobs();
+    const perPortal: Record<string, { found: number; added: number; error?: string; warning?: string }> = {};
+    for (const portal of requested) {
+      const { market } = PORTALS[portal];
+      const fetched = await fetches.get(portal)!;
+      // Before this run's cards are recorded: when the portal last returned anything.
+      const lastWorked = Object.values(seenFile.seen).filter((job) => job.source_portal === portal).map((job) => job.last_seen ?? job.first_seen).sort().at(-1);
+      let added = 0;
+      let found: number | null = null; // null: skipped by --resume
+      let readable = 0;
+      let failure: string | undefined;
+      const ok = await runStep(state, `scrape:${portal}`, flags.resume ?? false, () => {
+        if (fetched.error !== undefined || fetched.raw === undefined) {
+          throw new Error(fetched.error ?? "no output");
+        }
+        const parsed = JSON.parse(fetched.raw) as Record<string, unknown> | Array<Record<string, unknown>>;
+        const cards = Array.isArray(parsed)
+          ? parsed
+          : ((parsed.results ?? parsed.jobs ?? parsed.cards ?? []) as Array<Record<string, unknown>>);
+        found = cards.length;
+        for (const card of cards) {
+          const ingested = ingestPortalCard(card, { portal, market, observedAt: today, seen: seenFile.seen });
+          // One entry the schema rejects would make the whole record unreadable next time.
+          if (!ingested || !SeenJobEntry.safeParse(ingested.entry).success) continue;
+          readable++;
+          const key = ingested.existingUrl ?? ingested.entry.url;
+          const tracked = !ingested.duplicate && applied.has(jobKey(ingested.entry.company, ingested.entry.title));
+          if (tracked) ingested.entry.status = "evaluated";
+          seenFile.seen = { ...seenFile.seen, [key]: ingested.entry };
+          if (ingested.duplicate || tracked) continue;
+          newJobs.push({ ...ingested.entry, portal });
+          added++;
+        }
+        if (cards.length > 0 && readable === 0) {
+          failure = `returned ${cards.length} jobs but none had a readable title and URL: the portal's output has changed`;
+          throw new Error(failure);
+        }
+        return `${added} new jobs`;
+      });
+      perPortal[portal] = ok
+        ? {
+            found: found ?? 0,
+            added,
+            // A changed page parses to zero jobs without any error, so zero is never reported as plain success.
+            ...(found === 0 ? { warning: `no jobs returned: nothing matches the query, or the site changed. ${lastWorked ? `This portal last returned jobs on ${lastWorked}` : "It has not returned any job yet"}; try a broad query to tell which` } : {}),
+          }
+        : { found: found ?? 0, added: 0, error: fetched.error ?? failure ?? "failed" };
+      if (ok) anyOk = true;
+    }
 
-  const errored = Object.entries(perPortal).filter(([, v]) => v.error).map(([p]) => p);
-  writeFileSync(SEEN_JOBS_PATH, JSON.stringify(seenFile, null, 2) + "\n");
-  process.stdout.write(
-    JSON.stringify(
-      {
-        query,
-        portals: perPortal,
-        errored,
-        newJobs,
-        totalSeen: Object.keys(seenFile.seen).length,
-        seenFile: "data/seen-jobs.json",
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  return anyOk ? 0 : 1;
+    const errored = Object.entries(perPortal).filter(([, v]) => v.error).map(([p]) => p);
+    if (anyOk) writeState(SEEN_JOBS_PATH, seenFile);
+    process.stdout.write(
+      JSON.stringify(
+        {
+          query,
+          portals: perPortal,
+          errored,
+          empty: Object.entries(perPortal).filter(([, v]) => v.warning).map(([p]) => p),
+          newJobs,
+          totalSeen: Object.keys(seenFile.seen).length,
+          seenFile: "data/seen-jobs.json",
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return anyOk ? 0 : 1;
+  } finally {
+    release();
+  }
 }
 
 async function cmdReason(flags: Flags, state: PipelineState): Promise<number> {
@@ -437,8 +473,7 @@ async function cmdFull(flags: Flags, state: PipelineState): Promise<number> {
     const tracker = getTracker();
     try {
       const company = flags.company ?? parsed.company ?? "unknown";
-      const app = tracker.insert({
-        id: generateApplicationId(company),
+      const { application, created } = tracker.add({
         date: new Date().toISOString().slice(0, 10),
         company,
         role: flags.title ?? parsed.title ?? "unknown role",
@@ -446,7 +481,7 @@ async function cmdFull(flags: Flags, state: PipelineState): Promise<number> {
         fit_rating: score,
         notes: gaps.length > 0 ? `gaps: ${gaps.join("; ")}` : undefined,
       });
-      return `tracked as ${app.id}`;
+      return created ? `tracked as ${application.id}` : `already tracked as ${application.id}`;
     } finally {
       closeTracker();
     }
@@ -544,6 +579,14 @@ function parseFlags(argv: string[]): Flags {
 }
 
 export async function main(): Promise<number> {
+  try {
+    return await run();
+  } catch (err) {
+    return stateErrorExit(err);
+  }
+}
+
+async function run(): Promise<number> {
   const flags = parseFlags(process.argv.slice(2));
 
   if (flags.help || flags._.length === 0) {

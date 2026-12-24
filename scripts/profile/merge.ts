@@ -6,10 +6,13 @@
 //   bun run scripts/profile/merge.ts
 //   bun run scripts/profile/merge.ts --help
 
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { constants, copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { Profile } from "../../src/profile-schemas.js";
 import { WORKSPACE as ROOT } from "../../src/paths.js";
+import { placeholderFields } from "../../src/profile-placeholders.js";
+import { readState, stateErrorExit, writeState } from "../../src/state-file.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -79,10 +82,16 @@ FLAGS
   --help, -h          Show this help message
   --version, -v       Show version
   --output, -o <path> Custom output path (default: data/profile.json)
+  --replace           Rebuild from the staging files alone, dropping everything
+                      else the existing profile holds
 
 BEHAVIOR
   Reads all JSON files in data/staging/ and merges into data/profile.json.
-  Merge strategy:
+  The existing profile wins: sources fill empty (or example) identity fields and
+  add new roles, degrees and skills. A source value that disagrees is reported in
+  "kept", never applied. Projects, certifications, preferences and every other
+  section stay. The previous file is copied to <output>.backup-<time> first.
+  Between sources:
   - Scalars: later sources override earlier ones
   - Arrays: concatenated, deduplicated by title+company or degree+institution
   - Source flags track which sources contributed data
@@ -103,6 +112,7 @@ interface Flags {
   version?: boolean;
   v?: boolean;
   output?: string;
+  replace?: boolean;
   o?: string;
 }
 
@@ -112,6 +122,7 @@ function parseFlags(argv: string[]): Flags {
     const a = argv[i];
     if (a === "--help" || a === "-h") flags.help = true;
     else if (a === "--version" || a === "-v") flags.version = true;
+    else if (a === "--replace") flags.replace = true;
     else if (a === "--output" || a === "-o") {
       flags.output = argv[++i];
     }
@@ -218,6 +229,66 @@ function dedupSkills(
     category,
     skills: Array.from(skills),
   }));
+}
+
+type Loose = Record<string, unknown>;
+
+/**
+ * Add imported data to a profile the user already has. Anything the user
+ * curated stays: imports only fill what is missing.
+ */
+export function mergeIntoExisting(existing: Loose, imported: Loose): { profile: Loose; kept: string[]; added: string[] } {
+  const kept: string[] = [];
+  const added: string[] = [];
+  const empty = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+  const placeholders = new Set(placeholderFields(existing as { identity?: Loose }));
+  const current = (existing.identity ?? {}) as Loose;
+  const identity: Loose = { ...current };
+  for (const [key, value] of Object.entries((imported.identity ?? {}) as Loose)) {
+    if (empty(value)) continue;
+    if (empty(current[key]) || placeholders.has(`identity.${key}`)) {
+      identity[key] = value;
+      added.push(`identity.${key}`);
+    } else if (JSON.stringify(current[key]) !== JSON.stringify(value)) kept.push(`identity.${key}`);
+  }
+  const profile: Loose = { ...existing, identity };
+
+  const keys: Record<string, (item: Loose) => string> = {
+    experience: (item) => `${item.title ?? ""}|${item.company ?? ""}`,
+    education: (item) => `${item.degree ?? ""}|${item.field ?? ""}|${item.institution ?? ""}`,
+    publications: (item) => String(item.title ?? ""),
+    awards: (item) => `${item.name ?? ""}|${item.event ?? ""}|${item.year ?? ""}`,
+  };
+  for (const [section, key] of Object.entries(keys)) {
+    const have = (existing[section] ?? []) as Loose[];
+    const seen = new Set(have.map((item) => key(item).toLowerCase()));
+    const fresh = ((imported[section] ?? []) as Loose[]).filter((item) => !seen.has(key(item).toLowerCase()));
+    if (fresh.length === 0) continue;
+    profile[section] = [...have, ...fresh];
+    added.push(`${section}: ${fresh.length}`);
+  }
+
+  const skills = ((existing.skills ?? []) as Array<{ category: string; skills: string[] }>).map((group) => ({ ...group, skills: [...group.skills] }));
+  // Adjacent skills were deliberately kept out of the CV; an import must not promote them.
+  const adjacent = (existing.adjacentSkills ?? []) as Array<{ skills: string[] }>;
+  const known = new Set([...skills, ...adjacent].flatMap((group) => group.skills).map((skill) => skill.toLowerCase()));
+  let newSkills = 0;
+  for (const group of (imported.skills ?? []) as Array<{ category: string; skills: string[] }>) {
+    const fresh = group.skills.filter((skill) => !known.has(skill.toLowerCase()));
+    if (fresh.length === 0) continue;
+    for (const skill of fresh) known.add(skill.toLowerCase());
+    newSkills += fresh.length;
+    const target = skills.find((item) => item.category.toLowerCase() === group.category.toLowerCase());
+    if (target) target.skills.push(...fresh);
+    else skills.push({ category: group.category, skills: fresh });
+  }
+  if (newSkills > 0) {
+    profile.skills = skills;
+    added.push(`skills: ${newSkills}`);
+  }
+  profile.sources = { ...((existing.sources ?? {}) as Loose), ...((imported.sources ?? {}) as Loose) };
+  profile.lastFetched = imported.lastFetched;
+  return { profile, kept, added };
 }
 
 // ─── Main ─────────────────────────────────────────────────────────────────
@@ -331,8 +402,18 @@ export function main(): number {
     lastFetched: new Date().toISOString(),
   };
 
+  // An existing profile that cannot be read is an error, not an empty profile.
+  const outPath = flags.output ?? PROFILE_PATH;
+  let existing: Loose | undefined;
+  try {
+    if (existsSync(outPath) && !flags.replace) existing = readState<Profile | undefined>(outPath, Profile, undefined) as Loose | undefined;
+  } catch (err) {
+    return stateErrorExit(err);
+  }
+  const merged = existing ? mergeIntoExisting(existing, profile) : { profile, kept: [], added: [] };
+
   // Validate with Zod
-  const parsed = Profile.safeParse(profile);
+  const parsed = Profile.safeParse(merged.profile);
   if (!parsed.success) {
     process.stderr.write(
       JSON.stringify({
@@ -345,9 +426,12 @@ export function main(): number {
   }
 
   // Write
-  const outPath = flags.output ?? PROFILE_PATH;
-  mkdirSync(join(outPath, ".."), { recursive: true });
-  writeFileSync(outPath, JSON.stringify(parsed.data, null, 2) + "\n");
+  let backup: string | undefined;
+  if (existsSync(outPath)) {
+    backup = `${outPath}.backup-${new Date().toISOString().replace(/[:.]/g, "-")}-${randomUUID()}`;
+    copyFileSync(outPath, backup, constants.COPYFILE_EXCL);
+  }
+  writeState(outPath, parsed.data);
 
   // Summary
   const resultIdentity = parsed.data.identity;
@@ -360,6 +444,8 @@ export function main(): number {
         education: parsed.data.education?.length ?? 0,
         skills: parsed.data.skills?.reduce((n, s) => n + s.skills.length, 0) ?? 0,
         output: outPath,
+        ...(existing ? { added: merged.added, kept: merged.kept } : {}),
+        ...(backup ? { backup } : {}),
       },
       null,
       2,

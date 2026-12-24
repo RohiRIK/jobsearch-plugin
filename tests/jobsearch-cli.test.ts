@@ -187,6 +187,26 @@ describe("triage and rank", () => {
   });
 });
 
+describe("tracker-add", () => {
+  test("adds a second role and a Hebrew company, and refuses the same role twice", async () => {
+    const home = join(dir, "add-home");
+    mkdirSync(home);
+    const add = (company: string, role: string) => js(["tracker-add", "--company", company, "--role", role, "--yes"], { JOB_SEARCH_HOME: home });
+    const ids: string[] = [];
+    for (const [company, role] of [["Acme", "Engineer"], ["Acme", "Architect"], ["חברת החשמל", "Engineer"]]) {
+      const { code, stdout } = await add(company, role);
+      expect(code).toBe(0);
+      ids.push(parse(stdout).data.created.id);
+    }
+    expect(new Set(ids).size).toBe(3);
+    const again = await add("Acme", "Engineer");
+    expect(again.code).toBe(5);
+    expect(parse(again.stdout).error.message).toContain(ids[0]);
+    const list = await js(["tracker-list"], { JOB_SEARCH_HOME: home });
+    expect(parse(list.stdout).data.total).toBe(3);
+  });
+});
+
 describe("application pipeline", () => {
   test("prepare returns the brief, selected templates and convention-named paths in one call", async () => {
     const { code, stdout } = await js(["prepare", "--company", "Acme", "--role", "Platform Engineer", "--job", join(home, "data", "jd", "platform.txt")]);
@@ -267,14 +287,6 @@ describe("tracker", () => {
     const again = await js(["tracker-status", "--id", id, "--status", "interviewing", "--yes"]);
     expect(parse(again.stdout).data.changed).toBe(false);
     expect((await js(["tracker-status", "--id", "app_20260901_nobody", "--status", "rejected", "--yes"])).code).toBe(3);
-  });
-});
-
-describe("agent alias", () => {
-  test("scripts/agent.ts still answers for one release", async () => {
-    const proc = Bun.spawnSync([process.execPath, join(ROOT, "scripts/agent.ts"), "--help-json"], { env: { ...process.env, JOB_SEARCH_HOME: home } });
-    expect(proc.exitCode).toBe(0);
-    expect(JSON.parse(proc.stdout.toString()).name).toBe("jobsearch");
   });
 });
 

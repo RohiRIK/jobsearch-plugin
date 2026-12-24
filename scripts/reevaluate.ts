@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 import { parseArgs } from "node:util";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { applicationDir, buildOutputPath, buildSourcePath, loadConfig, parseFileName, type DocConfig } from "../src/naming.js";
+import { applicationOutputPath, buildSourcePath, loadConfig, parseFileName } from "../src/naming.js";
 import { checkAtsQuality, extractText, getPageCount } from "./verify-ats.js";
 import { compile } from "./build/cli.js";
 import { checkLayout } from "./verify-layout.js";
@@ -12,6 +12,7 @@ import { Profile } from "../src/profile-schemas.js";
 import { CODE_ROOT, WORKSPACE as ROOT, typstRoot } from "../src/paths.js";
 import { resolveTypstCommand } from "../src/resolve-bin.js";
 import { CV_LAYOUTS } from "../src/cv-options.js";
+import { readStamp } from "../src/review-stamp.js";
 
 const PAGE_EXPECTATIONS = { cv: [1, 2] as const, cl: [1, 1] as const };
 
@@ -24,13 +25,17 @@ Usage:
 
 Gates (in order):
   compile   recompiles source on every gate run so imported template changes cannot leave a stale PDF
+  review    a source render wrote must be unchanged since (edited: fails; not written by render: null)
+  critic    the rubric critic passed that draft (not run: null)
+  approval  the candidate approved that text with jobsearch approve (not yet: null)
   pages     CV = 1-2 pages by default (or the selected market's range), cover letter = exactly 1
   layout    rasterized final pages contain no visible ink inside the physical edge safety band
   ats       text layer extracts cleanly, email (and phone for CVs) present as literal text
             (fails closed when pdftotext is missing; --allow-missing-ats enables explicit degraded mode)
   naming    file follows <Name>_<Company>_<Role>_<CV|CL> — no spaces
 
-Output: JSON { documents: [{ file, docType, gates, pass }], pass }.
+Output: JSON { documents: [{ file, docType, gates, pass }], pass, submissionReady }. submissionReady also
+needs review, critic and approval to pass, so a hand-written source can pass but is never submission-ready.
 Exit 0 only when every gate on every document passes — iterate until green.`;
 
 /** URI targets of the PDF's link annotations. Typst writes them as plain `/URI (…)` strings on every version. */
@@ -42,6 +47,12 @@ export function pdfLinkTargets(pdf: Uint8Array): string[] {
 function sameUrl(a: string, b: string): boolean {
   const norm = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
   return norm(a) === norm(b);
+}
+
+/** Passing the page checks never makes a document ready by itself: its text must also be reviewed, scored by the critic and approved by the candidate. */
+const READY_GATES = ["review", "critic", "approval"];
+export function isSubmissionReady(documents: readonly DocReport[], allowMissingAts: boolean): boolean {
+  return !allowMissingAts && documents.length > 0 && documents.every((doc) => doc.pass && READY_GATES.every((name) => doc.gates.some((gate) => gate.gate === name && gate.pass === true)));
 }
 
 /**
@@ -81,8 +92,6 @@ export function installHint(tool: string): string {
   const how: Record<string, string> = {
     typst: "install Typst (https://github.com/typst/typst#installation, e.g. `cargo install typst-cli` or your package manager)",
     "@napi-rs/canvas": "run `bun install` in a checkout, or install @napi-rs/canvas next to the plugin",
-    lualatex: "install a TeX distribution with lualatex (TeX Live or MiKTeX)",
-    xelatex: "install a TeX distribution with xelatex (TeX Live or MiKTeX)",
   };
   return `${how[tool] ?? `install ${tool}`} and make sure it is on PATH (\`jobsearch status\` shows what is found), then rerun — the document itself needs no change`;
 }
@@ -109,9 +118,9 @@ export async function reevaluateDoc(
   const gates: Gate[] = [];
   const abs = resolve(ROOT, sourceOrPdf);
   const isPdf = extname(abs) === ".pdf";
-  const sourceCandidates = isPdf ? [abs.replace(/\.pdf$/, ".typ"), abs.replace(/\.pdf$/, ".tex")] : [abs];
+  const sourceCandidates = isPdf ? [abs.replace(/\.pdf$/, ".typ")] : [abs];
   const sourcePath = sourceCandidates.find((p) => existsSync(p)) ?? sourceCandidates[0];
-  const pdfPath = isPdf ? abs : abs.replace(/\.(typ|tex)$/, ".pdf");
+  const pdfPath = isPdf ? abs : abs.replace(/\.typ$/, ".pdf");
 
   if (!existsSync(sourcePath) && !existsSync(pdfPath)) {
     return {
@@ -135,6 +144,35 @@ export async function reevaluateDoc(
     });
   } else {
     gates.push({ gate: "compile", pass: null, detail: "no source file — verifying the PDF as-is" });
+  }
+
+  // The other gates look at the page. Only this one knows whether its words are
+  // the ones that passed review.
+  const stamp = existsSync(sourcePath) && sourcePath.endsWith(".typ") ? readStamp(readFileSync(sourcePath, "utf-8")) : ({ status: "none" } as const);
+  gates.push({
+    gate: "review",
+    pass: stamp.status === "valid" ? true : stamp.status === "edited" ? false : null,
+    detail: stamp.status === "valid"
+      ? "the source is exactly what render wrote from the reviewed draft"
+      : stamp.status === "edited"
+        ? "the source was changed after render, so its text was not reviewed"
+        : "this source did not come from `jobsearch render`; its claims were never checked against the profile",
+    hint: stamp.status === "valid" ? undefined : "make the change in the draft JSON, then run jobsearch review and jobsearch render --force",
+  });
+  if (stamp.status === "valid") {
+    const critic = stamp.critic === "passed";
+    gates.push({
+      gate: "critic",
+      pass: critic ? true : null,
+      detail: critic ? "the rubric critic passed this draft" : "rendered without --critique, so the rubric critic's verdict on this draft is unknown",
+      hint: critic ? undefined : "answer critique.prompt from jobsearch review, then render again with --critique and --force",
+    });
+    gates.push({
+      gate: "approval",
+      pass: stamp.approved ? true : null,
+      detail: stamp.approved ? `the candidate approved this text on ${stamp.approved}` : "the candidate has not approved this text",
+      hint: stamp.approved ? undefined : "show the user the PDF and the _CLAIMS.md sheet next to it; after they confirm every claim, run jobsearch approve --yes",
+    });
   }
 
   const marketProfile = options.market ? getMarketProfile(options.market) : undefined;
@@ -269,23 +307,6 @@ export async function reevaluateDoc(
   return { file: sourceOrPdf, docType, gates, pass };
 }
 
-/**
- * Today's convention path, or the newest dated folder that holds the document:
- * a gate run the day after `render` must still find what render wrote.
- */
-export function applicationOutputPath(docType: "cv" | "cl", company: string, role: string, config: DocConfig): string {
-  const today = buildOutputPath(docType, company, role, config);
-  const exists = (pdf: string) => existsSync(resolve(ROOT, pdf)) || existsSync(resolve(ROOT, pdf.replace(/\.pdf$/, ".typ"))) || existsSync(resolve(ROOT, pdf.replace(/\.pdf$/, ".tex")));
-  if (exists(today)) return today;
-  const companyDir = dirname(applicationDir(company, config));
-  const dates = existsSync(resolve(ROOT, companyDir)) ? readdirSync(resolve(ROOT, companyDir)).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse() : [];
-  for (const date of dates) {
-    const candidate = buildOutputPath(docType, company, role, config, date);
-    if (exists(candidate)) return candidate;
-  }
-  return today;
-}
-
 export async function main(): Promise<number> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -328,6 +349,10 @@ export async function main(): Promise<number> {
   const docs: Array<{ path: string; docType: "cv" | "cl" }> = [];
 
   if (typeof values.file === "string") {
+    if (!/\.(typ|pdf)$/.test(values.file)) {
+      process.stderr.write(JSON.stringify({ error: `the gate reads .typ and .pdf files, not ${extname(values.file) || "a file without an extension"}`, code: "BAD_ARGS" }) + "\n");
+      return 1;
+    }
     const parsed = parseFileName(basename(values.file, extname(values.file)));
     const docType = parsed?.docType ?? (values.file.includes(loadConfig().coverDir) || /_CL\./.test(values.file) ? "cl" : "cv");
     docs.push({ path: values.file, docType });
@@ -351,7 +376,8 @@ export async function main(): Promise<number> {
     }));
   }
   const pass = documents.every((d) => d.pass);
-  process.stdout.write(JSON.stringify({ documents, pass }, null, 2) + "\n");
+  const submissionReady = isSubmissionReady(documents, values["allow-missing-ats"] === true);
+  process.stdout.write(JSON.stringify({ documents, pass, submissionReady }, null, 2) + "\n");
   return pass ? 0 : 1;
 }
 

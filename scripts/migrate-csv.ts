@@ -142,7 +142,6 @@ function main(): void {
 
     try {
       const data: JobApplicationCreate = {
-        id: "", // auto-generated
         date: row.date || new Date().toISOString().slice(0, 10),
         company: row.company.trim(),
         sector: row.sector?.trim() || undefined,
@@ -158,13 +157,13 @@ function main(): void {
         source: row.source?.trim() || undefined,
       };
 
-      const result = tracker.insert(data);
-      if (result) {
+      const { application: result, created } = tracker.add(data);
+      if (created) {
         imported++;
         console.log(`  OK: ${result.id} — ${result.company} / ${result.role}`);
       } else {
         skipped++;
-        console.log(`  SKIP: ${row.company} / ${row.role} — duplicate (same content_hash)`);
+        console.log(`  SKIP: ${row.company} / ${row.role} — already tracked as ${result.id}`);
       }
     } catch (err) {
       const msg = `Row ${i + 2} (${row.company}): ${err instanceof Error ? err.message : String(err)}`;

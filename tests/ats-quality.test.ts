@@ -81,3 +81,22 @@ describe("CV section order reads headings, not prose", () => {
     expect(order(`${contact}\nProfile\nBuilder\nSkills\nAzure\nProjects\nA tool\nExperience\nEngineer\nEducation\nBSc`)?.pass).toBe(true);
   });
 });
+
+describe("Phone in text layer", () => {
+  const phone = (line: string) => checkAtsQuality(`candidate@example.com\n${line}\nProfile`, true).find((check) => check.name === "Phone in text layer")?.pass;
+
+  test("accepts the ways a phone number is written", () => {
+    for (const line of ["+1 555 010 0200", "(555) 010-0200", "555.010.0200", "+1\u00a0555\u2011010\u20110200", "Tel: 5550100200 | City", "12 34 56 78", "+45 12345678"]) {
+      expect(phone(line), line).toBe(true);
+    }
+  });
+
+  test("rejects everything else made of digits, spaces and dashes", () => {
+    for (const line of [
+      "City          Country", "2014 - 2017", "2014 \u2013 2017", "2019-2021 2021-2024", "01/2020 - 12/2023", "2020-01-15 - 2021-02-28", "01.02.2020 - 03.04.2021",
+      "Credential AZ-12345678", "https://example.com/in/name-12345678", "10 000 000", "12345", "2014\n2017\n2019",
+    ]) {
+      expect(phone(line), JSON.stringify(line)).toBe(false);
+    }
+  });
+});

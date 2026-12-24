@@ -26,11 +26,11 @@ export const PLUGIN_DIR = join(ROOT, "job-search");
 const DIST = join(PLUGIN_DIR, "dist");
 const EXTERNAL = ["@napi-rs/canvas"];
 /**
- * Portals built on @bunli/core pull in a TUI stack (4.3 MB JS + 3.4 MB of
- * tree-sitter wasm) for a two-command scraper. They stay checkout-only; in a
- * plugin install `scrape` reports them as errored with a reason, never silently.
+ * Portals too heavy to bundle (one built on @bunli/core pulls in a 4.3 MB TUI
+ * stack plus 3.4 MB of wasm). None today; a plugin install reports a portal
+ * listed here as errored with a reason, never silently.
  */
-export const CHECKOUT_ONLY_PORTALS = new Set(["jobindex", "jobbank"]);
+export const CHECKOUT_ONLY_PORTALS = new Set<string>();
 
 /** Everything whose change can change the bundle. */
 export function sourceFiles(root: string = ROOT): string[] {

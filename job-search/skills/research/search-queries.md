@@ -15,14 +15,10 @@ Organize the hunt by market. Your **primary market** is where you can work on-si
 **secondary markets** are searched for remote or relocation-friendly roles only.
 
 ### Primary market — Israel
-- **alljobs.co.il** — largest general Israeli board (CLI: `alljobs-search`, once added via `/add-portal`)
+- **alljobs.co.il** — largest general Israeli board (CLI: `alljobs-search`)
 - **drushim.co.il** — strong in hi-tech / Tel Aviv (CLI: `drushim-search`)
 - **jobmaster.co.il** — engineering & corporate roles (CLI: `jobmaster-search`)
 - **linkedin.com/jobs** — filter by Israel / your city (web search only — LinkedIn forbids scraping)
-
-### Secondary market — Denmark (remote / relocation)
-- **jobindex.dk** (CLI: `jobindex-search`), **akademikernes jobbank** (`jobbank-search`),
-  **jobdanmark** (`jobdanmark-search`), **jobnet** (`jobnet-search`)
 
 ### Secondary markets — US & Europe (remote)
 - **linkedin.com/jobs** — country-agnostic; put location or "remote" in the query
@@ -31,8 +27,7 @@ Organize the hunt by market. Your **primary market** is where you can work on-si
 ## Query categories
 
 Grouped by priority. Combine each with the relevant market's location terms where the
-site supports it (Israel: "Tel Aviv", "Herzliya", "מרכז"; Denmark: "Copenhagen",
-"Hovedstaden"; remote: "remote", "hybrid").
+site supports it (Israel: "Tel Aviv", "Herzliya", "מרכז"; remote: "remote", "hybrid").
 
 ### Priority 1: [YOUR_PRIMARY_ROLE_TYPE]
 Your strongest and most desired direction.
@@ -49,7 +44,7 @@ Your domain expertise.
 ```
 site:drushim.co.il [YOUR_DOMAIN_KEYWORD_1] [YOUR_CITY]
 site:linkedin.com/jobs [YOUR_DOMAIN_KEYWORD_1] Israel OR remote
-site:jobindex.dk [YOUR_DOMAIN_KEYWORD_2] [remote friendly]
+site:linkedin.com/jobs [YOUR_DOMAIN_KEYWORD_2] [remote friendly]
 ```
 
 ### Priority 3: [YOUR_ADJACENT_ROLE_TYPE]

@@ -9,14 +9,15 @@
 //   bun run scripts/profile/reason.ts summary
 //   bun run scripts/profile/reason.ts --help
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { z } from "zod";
 import {
   ReasoningLog,
   ReasoningEntry,
   generateReasoningId,
 } from "../../src/profile-schemas.js";
 import { WORKSPACE as ROOT } from "../../src/paths.js";
+import { readState, stateErrorExit, writeState } from "../../src/state-file.js";
 
 // ─── Configuration ────────────────────────────────────────────────────────
 
@@ -92,20 +93,11 @@ function parseFlags(argv: string[]): Flags {
 // ─── Data Access ──────────────────────────────────────────────────────────
 
 function loadReasoningLog(): ReasoningLog {
-  if (!existsSync(REASONING_PATH)) {
-    return { entries: [] };
-  }
-  try {
-    const raw = readFileSync(REASONING_PATH, "utf-8");
-    return JSON.parse(raw) as ReasoningLog;
-  } catch {
-    return { entries: [] };
-  }
+  return readState(REASONING_PATH, ReasoningLog.passthrough(), { entries: [] });
 }
 
 function saveReasoningLog(log: ReasoningLog): void {
-  mkdirSync(join(REASONING_PATH, ".."), { recursive: true });
-  writeFileSync(REASONING_PATH, JSON.stringify(log, null, 2) + "\n");
+  writeState(REASONING_PATH, log);
 }
 
 // ─── Commands ─────────────────────────────────────────────────────────────
@@ -210,14 +202,7 @@ function cmdLog(flags: Flags): number {
 
 function cmdAnalyze(): number {
   // Load outcomes
-  let outcomes: Record<string, unknown>[] = [];
-  if (existsSync(OUTCOMES_PATH)) {
-    try {
-      outcomes = JSON.parse(readFileSync(OUTCOMES_PATH, "utf-8")) as Record<string, unknown>[];
-    } catch {
-      // empty
-    }
-  }
+  const outcomes = readState(OUTCOMES_PATH, z.array(z.record(z.string(), z.unknown())), []);
 
   const total = outcomes.length;
   const responded = outcomes.filter(
@@ -335,6 +320,14 @@ function cmdList(): number {
 // ─── Main ─────────────────────────────────────────────────────────────────
 
 export function main(): number {
+  try {
+    return run();
+  } catch (err) {
+    return stateErrorExit(err);
+  }
+}
+
+function run(): number {
   const flags = parseFlags(process.argv.slice(2));
 
   if (flags.help || flags.h) {

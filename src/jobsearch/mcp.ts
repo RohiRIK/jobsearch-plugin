@@ -7,9 +7,6 @@
  * command, and `jobsearch_write` for mutations (still `confirm: true` after a
  * human yes). `jobsearch_run {command:"help"}` returns the full flag schema on
  * demand. Results use the same envelope as the CLI.
- *
- * The previous 15-tool server is still `bun run mcp` in a checkout, so
- * existing registrations keep working for one release.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";

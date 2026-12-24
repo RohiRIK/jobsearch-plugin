@@ -67,7 +67,7 @@ describe("application renderer compilation", () => {
       "Maintained deployment tooling with the security team.",
     ]);
     expect(JSON.stringify(renderedBullets[2])).toContain("Computer Science");
-    expect(readFileSync(CV_SOURCE, "utf8")).toContain("link(\"https://portfolio.example.com\")[Website]");
+    expect(readFileSync(CV_SOURCE, "utf8")).toContain("link(\"https://alex.example.com\")[Website]");
     expect(readFileSync(CV_SOURCE, "utf8")).toContain("link(\"https://linkedin.com/in/alex\")[LinkedIn]");
     expect(readFileSync(CV_SOURCE, "utf8")).not.toContain("profile:experience");
   });

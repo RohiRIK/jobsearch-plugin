@@ -2,11 +2,11 @@
 /**
  * Document Build CLI
  *
- * Unified entry point for document generation. Detects input format,
- * picks the right engine (Typst primary, LaTeX fallback), validates output.
+ * Unified entry point for document generation: compiles Typst sources and
+ * validates the output.
  *
  * Usage:
- *   bun run scripts/build/cli.ts build <file.typ|tex>    Build single file
+ *   bun run scripts/build/cli.ts build <file.typ>        Build single file
  *   bun run scripts/build/cli.ts build --all              Build everything
  *   bun run scripts/build/cli.ts verify                   Verify existing PDFs
  *   bun run scripts/build/cli.ts pipeline <company> <role> Run 5-step pipeline
@@ -16,7 +16,7 @@
 import { parseArgs } from "node:util";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { resolve, basename, dirname, extname, join } from "path";
-import { CompileResult, CompileEngine } from "../../src/schemas.js";
+import { CompileResult } from "../../src/schemas.js";
 import { buildOutputPath, buildSourcePath } from "../../src/naming.js";
 import { augmentedPath, resolveBin, resolveTypstCommand } from "../../src/resolve-bin.js";
 import { loadBuildConfig, BuildConfig } from "./config.js";
@@ -25,30 +25,13 @@ import { CODE_ROOT, typstRoot } from "../../src/paths.js";
 const CLI_NAME = "build";
 const VERSION = "1.0.0";
 
-// ─── Engine Detection ───────────────────────────────────────────────────────
-
-function detectEngine(filePath: string): CompileEngine {
-  const ext = extname(filePath);
-  if (ext === ".typ") return "typst";
-
-  if (ext === ".tex") {
-    const content = readFileSync(filePath, "utf-8");
-    if (content.includes("\\documentclass") && content.includes("moderncv")) {
-      return "lualatex";
-    }
-    return "xelatex";
-  }
-
-  throw new Error(`Unsupported file extension: ${ext}`);
-}
-
 // ─── Compilation ────────────────────────────────────────────────────────────
 
 export async function compile(
   inputPath: string,
   outputPath?: string
 ): Promise<CompileResult> {
-  const engine = detectEngine(inputPath);
+  const engine = "typst" as const;
   const start = performance.now();
 
   const inputDir = dirname(inputPath);
@@ -66,50 +49,26 @@ export async function compile(
     duration_ms: Math.round(performance.now() - start),
   });
 
+  const ext = extname(inputPath);
+  if (ext !== ".typ") {
+    const error = ext === ".tex" ? "LaTeX is not supported; documents are Typst (.typ)" : `unsupported file extension: ${ext || "none"}`;
+    return { file: inputPath, engine, pages: null, expected_pages: null, status: "failed", error, duration_ms: 0 };
+  }
+
   try {
-    let cmd: string[];
-    if (engine === "typst") {
-      const typstCommand = resolveTypstCommand(CODE_ROOT);
-      const bunx = typstCommand ? null : resolveBin("bunx");
-      if (!typstCommand && !bunx) return missing("typst");
-      cmd = typstCommand
-        ? [...typstCommand, "compile", "--root", typstRoot(), inputPath, pdfOutput]
-        : [bunx!, "typst", "compile", "--root", typstRoot(), inputPath, pdfOutput];
-    } else if (engine === "lualatex") {
-      const lualatex = resolveBin("lualatex");
-      if (!lualatex) return missing("lualatex");
-      cmd = [
-        lualatex,
-        "-interaction=nonstopmode",
-        "-output-directory",
-        inputDir,
-        "-jobname",
-        inputName,
-        inputPath,
-      ];
-    } else {
-      const xelatex = resolveBin("xelatex");
-      if (!xelatex) return missing("xelatex");
-      cmd = [
-        xelatex,
-        "-interaction=nonstopmode",
-        "-output-directory",
-        inputDir,
-        "-jobname",
-        inputName,
-        inputPath,
-      ];
-    }
+    const typstCommand = resolveTypstCommand(CODE_ROOT);
+    const bunx = typstCommand ? null : resolveBin("bunx");
+    if (!typstCommand && !bunx) return missing("typst");
+    const cmd = [...(typstCommand ?? [bunx!, "typst"]), "compile", "--root", typstRoot(), inputPath, pdfOutput];
 
     const proc = Bun.spawn(cmd, {
-      stdout: "pipe",
+      stdout: "ignore",
       stderr: "pipe",
       cwd: CODE_ROOT,
       env: { ...process.env, PATH: augmentedPath() },
     });
 
     const exitCode = await proc.exited;
-    const stdout = await new Response(proc.stdout).text();
     const stderr = await new Response(proc.stderr).text();
     const duration = Math.round(performance.now() - start);
 
@@ -126,12 +85,10 @@ export async function compile(
       };
     }
 
-    const pages = extractPageCount(stdout, engine);
-
     return {
       file: inputPath,
       engine,
-      pages,
+      pages: null, // Typst does not print it; callers count the PDF.
       expected_pages: null,
       status: "success",
       duration_ms: duration,
@@ -147,15 +104,6 @@ export async function compile(
       duration_ms: Math.round(performance.now() - start),
     };
   }
-}
-
-function extractPageCount(stdout: string, engine: CompileEngine): number | null {
-  if (engine === "typst") {
-    const match = stdout.match(/compiled\s+to\s+(\S+\.pdf)/i);
-    if (match) return null; // Typst doesn't print page count
-  }
-  const match = stdout.match(/Output written on.*?\((\d+)\s+pages?\)/i);
-  return match ? parseInt(match[1], 10) : null;
 }
 
 // ─── PDF Page Count ─────────────────────────────────────────────────────────
@@ -249,7 +197,7 @@ async function cmdBuild(
   );
 
   if (result.status === "success") {
-    const pdfPath = result.file.replace(/\.(typ|tex)$/, ".pdf");
+    const pdfPath = result.file.replace(/\.typ$/, ".pdf");
     const pages = getPdfPageCount(pdfPath) ?? result.pages;
     console.log(`✓ ${result.engine} → ${pages} pages (${result.duration_ms}ms)`);
 
@@ -321,7 +269,7 @@ USAGE:
   ${CLI_NAME} <command> [arguments] [options]
 
 COMMANDS:
-  build <file.typ|tex>        Build a single document
+  build <file.typ>            Build a single document
   build --all                 Build all templates in assets/cv/ and assets/cover_letters/
   verify                      Verify existing PDFs (ATS, page count)
   config                      Show current build configuration
@@ -344,7 +292,6 @@ EXAMPLES:
 
 CONFIGURATION:
   Naming: data/config.json (name, dirs, separators)
-  Pipeline: .env (BUILD_PIPELINE=minimal|generate-only|full)
 
 OUTPUT:
   JSON to stdout (when piping)

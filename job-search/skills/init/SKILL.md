@@ -48,7 +48,6 @@ raster check):
 |:--------|:-------------------|
 | `typst` | Typst CV/cover compilation. Missing: `jobsearch tools-install --tool typst --dry-run`, then `--yes` after the user agrees (installs a pinned 0.12+ release into the workspace; the npm/bunx fallback is 0.10) |
 | `pdftotext` / `pdfinfo` | The ATS text-layer gate — documents cannot be verified |
-| `lualatex` / `xelatex` | The LaTeX path only; Typst is the default |
 
 Install what is missing before continuing. A document that cannot be verified
 must not be sent.
@@ -66,7 +65,8 @@ jobsearch run profile:scaffold
 `profile:scaffold` refuses to overwrite an existing profile unless `--force` is
 explicitly requested. The agent must not use `--force` without the user's
 explicit approval. Replace every placeholder with verified facts, then run
-`jobsearch run profile:check` to validate the shape before continuing. Resolve its
+`jobsearch run profile:check` before continuing: it fails while an example value is
+still there, as do `status`, scoring and rendering. Resolve its
 `warnings` too: a project domain the matcher does not know means that project is
 never selected, and an `engagementId` must equal the owning role's experience `id`.
 
@@ -79,7 +79,7 @@ Interactive, when the user is present:
 Non-interactive, when sources are already configured:
 
 ```bash
-bun run profile          # fetch configured sources and merge into the profile
+bun run profile --update # fetch configured sources and add them; what the user wrote stays
 bun run profile:github   # individual fetchers, if you need one in isolation
 bun run profile:cv
 ```

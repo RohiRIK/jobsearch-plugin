@@ -6,7 +6,10 @@
       "command": "./scripts/jobsearch",
       "args": [
         "mcp"
-      ]
+      ],
+      "env": {
+        "JOB_SEARCH_HOME": "${JOB_SEARCH_HOME}"
+      }
     }
   }
 }

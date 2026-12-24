@@ -13,8 +13,6 @@ import { CODE_ROOT, WORKSPACE } from "../paths.js";
 import { AgentError, type ErrorType } from "./contract.js";
 import { TOOL_MAP } from "./toolmap.js";
 
-export type ToolName = keyof typeof TOOL_MAP & string;
-
 /**
  * argv for running a tool: the bundled multi-tool (`dist/tools.js <name>`) in
  * an installed plugin, the tool's own source file in a checkout.
@@ -101,6 +99,7 @@ const CODE_MAP: Record<string, ErrorType> = {
   NOT_FOUND: "not_found",
   NO_PROFILE: "not_found",
   BAD_PROFILE: "validation",
+  BAD_STATE: "validation",
   MISSING_PROFILE_FACTS: "validation",
   OUTPUT_EXISTS: "conflict",
 };

@@ -17,7 +17,7 @@ Words inside a field use "-", fields join with "_", no spaces anywhere.
 
 Output: JSON { compliant, violations: [{ file, reason, suggestion }] }. Exit 0 if all compliant, 1 otherwise.`;
 
-const IGNORED_FILES = new Set(["main_example.tex", ".gitkeep", "README.md"]);
+const IGNORED_FILES = new Set([".gitkeep", "README.md"]);
 const DOC_EXTS = new Set([".typ", ".tex", ".pdf", ".docx"]);
 
 export interface Violation {
@@ -35,7 +35,7 @@ export function checkTree(dirs: string[]): { compliant: string[]; violations: Vi
     for (const abs of walkDocuments(resolve(ROOT, dir), DOC_EXTS)) {
       const file = basename(abs);
       const ext = extname(file);
-      if (IGNORED_FILES.has(file) || file.startsWith("OpenFonts")) continue;
+      if (IGNORED_FILES.has(file)) continue;
       const rel = relative(ROOT, abs);
       const parsed = parseFileName(basename(file, ext), cfg);
       if (!parsed) {

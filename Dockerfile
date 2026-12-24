@@ -7,6 +7,7 @@ RUN bun install --frozen-lockfile
 COPY data/ ./data/
 COPY src/ ./src/
 COPY scripts/ ./scripts/
+COPY .agents/ ./.agents/
 COPY templates/ ./templates/
 COPY assets/cv/ ./assets/cv/
 COPY assets/cover_letters/ ./assets/cover_letters/

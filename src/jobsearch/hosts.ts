@@ -315,7 +315,7 @@ async function runList(): Promise<CommandResult> {
 
 type McpStatus = { registered: "current" | "legacy" | "other" | "none"; command?: unknown; args?: unknown; legacyEntries?: string[]; hint?: string };
 
-/** The pre-2.0 server (`bun run mcp` / scripts/mcp/server.ts) exposes the old tool set. */
+/** The pre-2.0 server (`bun run mcp` / scripts/mcp/server.ts) was removed; a host that still points at it cannot start it. */
 const LEGACY_MCP = /scripts\/mcp\/server\.ts|"run"\s*,\s*"mcp"|\brun mcp\b/;
 
 /**
